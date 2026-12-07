@@ -165,6 +165,21 @@ export async function deleteAccount(uid) {
   }
   await deleteDoc(doc(db, 'accounts', uid));
 }
+/* للمالك: تغيير كلمة سر مستخدم. بيعدّي على دالة السيرفر /api/set-password (Firebase Admin) وبيجبر المستخدم يغيّرها أول دخول */
+export async function setUserPassword(uid, password) {
+  const token = await auth.currentUser.getIdToken(true);
+  let r;
+  try {
+    r = await fetch('/api/set-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ uid, password }),
+    });
+  } catch { throw { code: 'auth/network-request-failed' }; }
+  let data = null;
+  try { data = await r.json(); } catch { /* مش JSON */ }
+  if (!r.ok) throw { code: (data && data.error) || (r.status === 404 ? 'app/api-missing' : 'app/server-error') };
+}
 export const clearMustChange = uid => updateDoc(doc(db, 'accounts', uid), { mustChange: false });
 
 /* تغيير كلمة السر: لازم كلمة السر الحالية (إعادة تحقق) */
@@ -191,6 +206,13 @@ const MSG = {
   'auth/user-disabled': 'الحساب ده موقوف.',
   'app/no-password': 'حسابك مسجّل بجوجل ومالوش كلمة سر.',
   'app/user-exists': 'اسم المستخدم ده موجود قبل كده.',
+  'app/api-missing': 'دالة السيرفر مش موجودة. لازم الموقع يتنشر على Vercel (مش من الملف مباشرة) وفيه فولدر api.',
+  'app/server-config': 'السيرفر مش متظبط: ضيف FIREBASE_SERVICE_ACCOUNT في إعدادات Vercel وأعد النشر (الخطوات في README).',
+  'app/unauthorized': 'مفيش صلاحية: سجّل خروج وادخل تاني بحساب المالك.',
+  'app/not-found': 'المستخدم ده مش موجود.',
+  'app/cannot-edit-owner': 'مينفعش تغيّر كلمة سر المالك من هنا.',
+  'app/bad-request': 'البيانات غلط: كلمة السر لازم 6 حروف أو أرقام على الأقل.',
+  'app/server-error': 'السيرفر مقدرش يغيّر كلمة السر، جرّب تاني.',
   'app/cannot-delete-owner': 'مينفعش تحذف حساب المالك.',
   'auth/requires-recent-login': 'سجّل خروج وادخل تاني وجرّب.',
   'auth/popup-blocked': 'المتصفح منع نافذة جوجل، اسمح بالنوافذ المنبثقة وجرّب تاني.',

@@ -130,6 +130,55 @@ function EditUserModal({ acc, onClose, onSaved }) {
   );
 }
 
+/* تغيير كلمة سر مستخدم (للمالك): المستخدم بيتجبر يغيّرها أول ما يدخل بيها */
+function ResetPasswordModal({ acc, onClose, onDone }) {
+  const notify = useToast();
+  const [pw, setPw] = useState(() => genPassword());
+  const [show, setShow] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState(false);
+  const label = acc.name || acc.identifier;
+
+  const submit = async () => {
+    setErr('');
+    if (pw.length < 6) return setErr('كلمة السر لازم 6 حروف أو أرقام على الأقل.');
+    setBusy(true);
+    try { await cloud.setUserPassword(acc.uid, pw); setDone(true); onDone(); } catch (e) { setErr(cloud.friendlyError(e)); }
+    setBusy(false);
+  };
+
+  if (done) {
+    const text = `اسم المستخدم: ${acc.identifier}\nكلمة السر: ${pw}`;
+    return (
+      <Modal title="اتغيّرت كلمة السر" onClose={onClose} footer={<button className="btn primary" onClick={onClose} data-autofocus>تمام</button>}>
+        <p>ادّي البيانات دي لـ «<b>{label}</b>»، كلمة السر <b>مش هتظهر تاني</b>:</p>
+        <pre className="cred" dir="ltr">{text}</pre>
+        <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(text).then(() => notify('اتنسخت'), () => notify('مقدرتش أنسخ، انسخها بإيدك.', 'err')); }}><Icon name="copy" size={16} /> نسخ</button>
+        <p className="muted small" style={{ marginTop: 10 }}>هيطلب منه يختار كلمة سر جديدة أول ما يدخل، وأي جلسة مفتوحة عنده هتتقفل.</p>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title={'تغيير كلمة سر ' + label} onClose={onClose}
+      footer={<>
+        <button className="btn ghost" onClick={onClose}>إلغاء</button>
+        <button className="btn primary" onClick={submit} disabled={busy}>{busy ? 'استنى...' : 'تغيير كلمة السر'}</button>
+      </>}>
+      <div className="field">
+        <label htmlFor="rp-pw">كلمة السر الجديدة (مؤقتة)</label>
+        <div className="row-inline">
+          <input id="rp-pw" type={show ? 'text' : 'password'} dir="ltr" value={pw} data-autofocus onChange={e => setPw(e.target.value)} />
+          <button type="button" className="btn ghost sm" onClick={() => setPw(genPassword())}>توليد</button>
+          <button type="button" className="btn ghost sm" onClick={() => setShow(s => !s)}>{show ? 'إخفاء' : 'إظهار'}</button>
+        </div>
+        <span className="muted small">المستخدم هيتجبر يغيّرها أول ما يدخل بيها.</span>
+      </div>
+      {err && <p className="err-text" role="alert">{err}</p>}
+    </Modal>
+  );
+}
+
 /* صفحة المستخدمين (للمالك بس) */
 export function UsersPage({ openNew }) {
   const notify = useToast();
@@ -138,6 +187,7 @@ export function UsersPage({ openNew }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [resetting, setResetting] = useState(null);
 
   const load = async () => {
     setErr('');
@@ -172,13 +222,14 @@ export function UsersPage({ openNew }) {
         {sorted.map(a => (
           <article key={a.uid} className={cx('card exam-item', a.active === false && 'off')}>
             <div className="ei-main">
-              <h3>{a.name || a.identifier} {a.role === 'owner' && <span className="count">المالك</span>} {a.active === false && <span className="count off-badge">موقوف</span>}</h3>
+              <h3>{a.name || a.identifier} {a.role === 'owner' && <span className="count">المالك</span>} {a.active === false && <span className="count off-badge">موقوف</span>} {a.mustChange && a.role !== 'owner' && <span className="count">لسه هيغيّر كلمة السر</span>}</h3>
               <div className="muted small" dir="ltr" style={{ textAlign: 'right' }}>{a.identifier}</div>
               <div className="muted small">{permsSummary(a)}</div>
             </div>
             {a.role !== 'owner' && (
               <div className="ei-actions">
                 <button className="btn" onClick={() => setEditing(a)}><Icon name="edit" size={16} /> الصلاحيات</button>
+                <button className="btn" onClick={() => setResetting(a)}><Icon name="shield" size={16} /> كلمة السر</button>
                 <button className={cx('btn', a.active !== false && 'danger-ghost')} onClick={() => toggle(a)}>{a.active === false ? 'تفعيل' : 'إيقاف'}</button>
                 <button className="icon-btn danger" aria-label={'حذف ' + (a.name || a.identifier)} title="حذف المستخدم" onClick={() => setDeleting(a)}><Icon name="trash" size={18} /></button>
               </div>
@@ -198,6 +249,7 @@ export function UsersPage({ openNew }) {
           <p className="muted small">لو عاوز تعيد استخدام نفس اسم المستخدم، امسحه كمان من Firebase ← Authentication ← Users.</p>
         </Modal>
       )}
+      {resetting && <ResetPasswordModal acc={resetting} onClose={() => setResetting(null)} onDone={() => patch({ ...resetting, mustChange: true })} />}
       {editing && <EditUserModal acc={editing} onClose={() => setEditing(null)} onSaved={acc => { patch(acc); setEditing(null); notify('اتحفظت الصلاحيات'); }} />}
     </main>
   );
