@@ -7,11 +7,11 @@ import {
 } from 'firebase/auth';
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
-  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch,
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, query, where, arrayRemove,
 } from 'firebase/firestore';
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { createSync } from './sync.js';
-import { attachBackend, detachBackend } from './store.js';
+import { attachBackend, detachBackend, uid as newId } from './store.js';
 import { toEmail, normId } from './accounts.js';
 
 const app = initializeApp(firebaseConfig);
@@ -121,7 +121,7 @@ export async function listAccounts() {
   const s = await getDocs(collection(db, 'accounts'));
   return s.docs.map(d => ({ uid: d.id, ...d.data() }));
 }
-export async function createAccount({ identifier, name, password, perms, mustChange }) {
+export async function createAccount({ identifier, name, password, perms, mustChange, gradeId }) {
   const id = normId(identifier);
   const email = toEmail(id);
   let uid;
@@ -135,7 +135,7 @@ export async function createAccount({ identifier, name, password, perms, mustCha
     } else throw e;
   }
   try { await signOut(secAuth); } catch { /* مش مهم */ }
-  const acc = { role: 'user', active: true, identifier: id, name: (name || '').trim(), perms, mustChange: !!mustChange, createdAt: Date.now(), createdBy: auth.currentUser.uid };
+  const acc = { role: 'user', active: true, identifier: id, name: (name || '').trim(), perms, gradeId: gradeId || null, mustChange: !!mustChange, createdAt: Date.now(), createdBy: auth.currentUser.uid };
   await setDoc(doc(db, 'accounts', uid), acc);
   return { uid, ...acc };
 }
@@ -143,6 +143,58 @@ export async function createAccount({ identifier, name, password, perms, mustCha
 export async function getUserView(uid) {
   const [rs, ex] = await Promise.all([adapter.listResults(uid), adapter.listEntities(uid, 'exams')]);
   return { results: Object.fromEntries(rs.map(r => [r.id, r.data])), exams: ex.map(x => x.e) };
+}
+/* ---------- المواد الإضافية (subjects/{key}): {label, accent, createdAt} ----------
+   المواد الأساسية الخمس في الكود، وأي مادة تانية المالك بيضيفها بتتخزن هنا وتتقرا لكل مستخدم مفعّل. */
+export async function listSubjects() {
+  const s = await getDocs(collection(db, 'subjects'));
+  return s.docs.map(d => ({ key: d.id, ...d.data(), icon: 'letter', custom: true })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+export async function saveSubject({ key, label, accent }) {
+  const data = { label: label.trim(), accent: accent || '#0d9488' };
+  if (key) { await updateDoc(doc(db, 'subjects', key), data); return { key, ...data, icon: 'letter', custom: true }; }
+  const k = 's' + newId();
+  await setDoc(doc(db, 'subjects', k), { ...data, createdAt: Date.now() });
+  return { key: k, ...data, icon: 'letter', custom: true };
+}
+/* حذف مادة: بتتشال من الصفوف ومن صلاحيات المستخدمين. الملفات اللي اتضافت عليها بتظهر تحت «ملفات قديمة بدون مادة» */
+export async function deleteSubject(key) {
+  const b = writeBatch(db);
+  (await getDocs(query(collection(db, 'grades'), where('subjects', 'array-contains', key)))).docs.forEach(d => b.update(d.ref, { subjects: arrayRemove(key) }));
+  (await getDocs(query(collection(db, 'accounts'), where('perms.subjects', 'array-contains', key)))).docs.forEach(d => b.update(d.ref, { 'perms.subjects': arrayRemove(key) }));
+  b.delete(doc(db, 'subjects', key));
+  await b.commit();
+}
+
+/* ---------- الصفوف الدراسية (grades/{id}): {name, subjects:[مفاتيح المواد], createdAt} ----------
+   أي مستخدم مفعّل يقرا الصفوف (عشان تظهر له مواد صفّه)، والمالك بس هو اللي يضيف ويعدّل ويحذف. */
+export async function listGrades() {
+  const s = await getDocs(collection(db, 'grades'));
+  return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+/* حفظ صف (جديد لو من غير id). المستخدمين اللي في الصف ده بيتحدّث كمان نسخة مواده المحفوظة في صلاحياتهم */
+export async function saveGrade({ id, name, subjects }) {
+  const gid = id || newId();
+  const data = { name: name.trim(), subjects };
+  if (id) await updateDoc(doc(db, 'grades', gid), data);
+  else await setDoc(doc(db, 'grades', gid), { ...data, createdAt: Date.now() });
+  if (id) {
+    const snap = await getDocs(query(collection(db, 'accounts'), where('gradeId', '==', gid)));
+    if (!snap.empty) {
+      const b = writeBatch(db);
+      snap.docs.forEach(d => b.update(d.ref, { 'perms.subjects': subjects }));
+      await b.commit();
+    }
+  }
+  return { id: gid, ...data };
+}
+/* حذف صف: المستخدمين اللي فيه بيفضلوا بمواده الحالية من غير صف (والمالك يقدر يعدّلها بعدين) */
+export async function deleteGrade(id) {
+  const snap = await getDocs(query(collection(db, 'accounts'), where('gradeId', '==', id)));
+  const b = writeBatch(db);
+  snap.docs.forEach(d => b.update(d.ref, { gradeId: null }));
+  b.delete(doc(db, 'grades', id));
+  await b.commit();
 }
 export const updateAccount = (uid, patch) => updateDoc(doc(db, 'accounts', uid), patch);
 

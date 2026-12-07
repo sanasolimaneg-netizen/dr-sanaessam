@@ -4,10 +4,11 @@ import { Icon, Toasts, ToastCtx, AuthCtx } from './ui.jsx';
 import * as cloud from './cloud.js';
 import { LoginPage, NoAccountScreen, BlockedScreen, MustChangeScreen } from './auth.jsx';
 import { UsersPage } from './users.jsx';
+import { GradesPage } from './grades.jsx';
 import { makeCan } from './accounts.js';
 import { Home, SubjectPage, ResultsPage } from './pages.jsx';
 import { ExamPage, ResultPage } from './exam.jsx';
-import { subjectMeta, uid } from './store.js';
+import { subjectMeta, uid, setCustomSubjects } from './store.js';
 import { OWNER_UID } from './firebase-config.js';
 import { ProfileButton } from './profile.jsx';
 
@@ -38,6 +39,7 @@ function Header() {
       <div className="container subnav-in">
         <a className="nav-link" href="#/"><Icon name="home" size={22} /> المواد</a>
         <a className="nav-link" href="#/results"><Icon name="results" size={22} /> نتائجي</a>
+        {can.owner && <a className="nav-link" href="#/grades"><Icon name="grade" size={22} /> الصف الدراسي</a>}
         {can.owner && <a className="nav-link" href="#/users"><Icon name="user" size={22} /> المستخدمون</a>}
         <button type="button" className="nav-link out" onClick={logout}><Icon name="logout" size={22} /> تسجيل الخروج</button>
       </div>
@@ -138,7 +140,10 @@ function App() {
 
   let page;
   let title = 'امتحان المذاكرة';
-  if (r === 'users') {
+  if (r === 'grades') {
+    page = can.owner ? <GradesPage /> : <NoAccess />;
+    title = 'الصف الدراسي · امتحان المذاكرة';
+  } else if (r === 'users') {
     page = can.owner ? <UsersPage openNew={arg === 'new'} /> : <NoAccess />;
     title = 'المستخدمون · امتحان المذاكرة';
   } else if (r === 'results') {
@@ -174,7 +179,7 @@ function App() {
 
 /* الدخول: تحميل ← تسجيل دخول ← فحص الحساب (مفعّل؟ موقوف؟ لازم يغيّر كلمة السر؟) ← تحميل بياناته ← التطبيق */
 function Root() {
-  const [st, setSt] = useState({ phase: 'boot', user: null, account: null, msg: '' });
+  const [st, setSt] = useState({ phase: 'boot', user: null, account: null, grades: [], msg: '' });
   const [retry, setRetry] = useState(0);
   const ready = React.useRef('');
 
@@ -182,8 +187,12 @@ function Root() {
     if (account.mustChange) { setSt({ phase: 'mustchange', user, account, msg: '' }); return; }
     setSt({ phase: 'data', user, account, msg: '' });
     await cloud.attach(user, account);
+    /* الصفوف بتحدد مواد المستخدم؛ لو القواعد لسه ماتحدّثتش بنكمّل بالمواد المحفوظة في حسابه */
+    let grades = [];
+    try { setCustomSubjects(await cloud.listSubjects()); } catch { /* القواعد لسه ماتحدّثتش: بنكمّل بالمواد الأساسية */ }
+    try { grades = await cloud.listGrades(); } catch { /* مش مشكلة */ }
     ready.current = user.uid;
-    setSt({ phase: 'ready', user, account, msg: '' });
+    setSt({ phase: 'ready', user, account, grades, msg: '' });
   }, []);
 
   useEffect(() => cloud.watchAuth(async user => {
@@ -201,7 +210,7 @@ function Root() {
   }), [retry, open]);
 
   const logout = useCallback(() => { window.location.hash = '#/'; return cloud.logout(); }, []);
-  const can = React.useMemo(() => makeCan(st.account, !!st.user && st.user.uid === OWNER_UID), [st.account, st.user]);
+  const can = React.useMemo(() => makeCan(st.account, !!st.user && st.user.uid === OWNER_UID, st.grades), [st.account, st.user, st.grades]);
 
   if (st.phase === 'out') return <LoginPage />;
   if (st.phase === 'noaccount') {
@@ -227,7 +236,7 @@ function Root() {
   }
   if (st.phase !== 'ready') return <div className="boot" role="status">{st.phase === 'data' ? 'جاري تحميل بياناتك...' : 'جاري التحميل...'}</div>;
   return (
-    <AuthCtx.Provider value={{ user: st.user, account: st.account, can, logout }}>
+    <AuthCtx.Provider value={{ user: st.user, account: st.account, grades: st.grades, can, logout }}>
       <App key={st.user.uid} />
     </AuthCtx.Provider>
   );

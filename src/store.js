@@ -4,13 +4,20 @@ import { hasPages, pageGroups, inLesson } from './pagelogic.js';
 
 export { hasPages, pageGroups };
 
-export const SUBJECTS = [
+const BUILTIN_SUBJECTS = [
   { key: 'arabic', label: 'اللغة العربية', icon: 'ar', accent: '#d97706' },
   { key: 'english', label: 'اللغة الإنجليزية', icon: 'en', accent: '#2563eb' },
   { key: 'biology', label: 'الأحياء', icon: 'leaf', accent: '#16a34a' },
   { key: 'chemistry', label: 'الكيمياء', icon: 'flask', accent: '#9333ea' },
   { key: 'physics', label: 'الفيزياء', icon: 'atom', accent: '#e11d48' },
 ];
+/* المواد الأساسية + المواد اللي المالك بيضيفها من صفحة «الصف الدراسي» (بتتحمّل من Firestore بعد الدخول).
+   المصفوفة بتتعدّل في مكانها عشان كل الملفات اللي مستوردة SUBJECTS تشوف التحديث. */
+export const SUBJECTS = BUILTIN_SUBJECTS.slice();
+export const isBuiltinSubject = k => BUILTIN_SUBJECTS.some(s => s.key === k);
+export function setCustomSubjects(list) {
+  SUBJECTS.splice(0, SUBJECTS.length, ...BUILTIN_SUBJECTS, ...(list || []).filter(s => !isBuiltinSubject(s.key)));
+}
 export const NOSUBJ = { key: 'none', label: 'ملفات قديمة بدون مادة', icon: 'file', accent: '#64748b' };
 export const subjectMeta = k => SUBJECTS.find(s => s.key === k) || (k === 'none' ? NOSUBJ : null);
 

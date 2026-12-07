@@ -31,18 +31,27 @@ export function genPassword(len = 8) {
 }
 
 /* account: {role:'owner'|'user', active, perms:{subjects,tabs}} — المالك ليه كل حاجة */
-export function makeCan(account, isOwnerUid = false) {
-  const owner = isOwnerUid || (!!account && account.role === 'owner');
-  const subj = new Set(owner ? [...SUBJECTS.map(s => s.key), 'none'] : (account && account.perms && account.perms.subjects) || []);
-  /* «نتائجي» متاحة لكل مستخدم لأنها نتايجه هو بس */
-  const tabs = new Set([...(owner ? TAB_DEFS.map(t => t.k) : (account && account.perms && account.perms.tabs) || []), 'results']);
-  return { owner, subject: k => subj.has(k), tab: k => tabs.has(k) };
+/* مواد المستخدم: لو ليه صف موجود فمواد الصف هي اللي بتظهر له، وغير كده المواد اللي المالك حددها له يدويًا */
+export const gradeOf = (account, grades) => (account && account.gradeId && (grades || []).find(g => g.id === account.gradeId)) || null;
+export function subjectsOf(account, grades) {
+  const g = gradeOf(account, grades);
+  const keys = g ? g.subjects || [] : (account && account.perms && account.perms.subjects) || [];
+  return keys.filter(k => SUBJECTS.some(s => s.key === k));
 }
 
-export function permsSummary(acc) {
+export function makeCan(account, isOwnerUid = false, grades = []) {
+  const owner = isOwnerUid || (!!account && account.role === 'owner');
+  const subj = new Set(owner ? [...SUBJECTS.map(s => s.key), 'none'] : subjectsOf(account, grades));
+  /* «نتائجي» متاحة لكل مستخدم لأنها نتايجه هو بس */
+  const tabs = new Set([...(owner ? TAB_DEFS.map(t => t.k) : (account && account.perms && account.perms.tabs) || []), 'results']);
+  return { owner, subject: k => owner || subj.has(k), tab: k => tabs.has(k) };
+}
+
+export function permsSummary(acc, grades = []) {
   if (acc.role === 'owner') return 'كل الصلاحيات';
   const p = acc.perms || {};
-  const subs = SUBJECTS.filter(s => (p.subjects || []).includes(s.key)).map(s => s.label);
+  const keys = subjectsOf(acc, grades);
+  const subs = SUBJECTS.filter(s => keys.includes(s.key)).map(s => s.label);
   const tabs = TAB_DEFS.filter(t => (p.tabs || []).includes(t.k)).map(t => t.t);
   return `المواد: ${subs.length === SUBJECTS.length ? 'كلها' : subs.join('، ') || 'ولا واحدة'} · الصفحات: ${tabs.length === TAB_DEFS.length ? 'كلها' : tabs.join('، ') || 'ولا واحدة'}`;
 }

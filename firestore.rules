@@ -23,6 +23,18 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChange']);
     }
 
+    // المواد الإضافية اللي المالك بيضيفها: أي مستخدم مفعّل يقراها، والمالك بس يكتب
+    match /subjects/{id} {
+      allow read: if isOwner() || isActive();
+      allow write: if isOwner();
+    }
+
+    // الصفوف الدراسية ومواد كل صف: أي مستخدم مفعّل يقراها (عشان تظهر له مواد صفّه)، والمالك بس يضيف ويعدّل ويحذف
+    match /grades/{id} {
+      allow read: if isOwner() || isActive();
+      allow write: if isOwner();
+    }
+
     // المالك: صلاحية كاملة على كل البيانات (محتواه المشترك + حذف بيانات أي مستخدم)
     match /users/{uid}/{document=**} {
       allow read, write: if isOwner();

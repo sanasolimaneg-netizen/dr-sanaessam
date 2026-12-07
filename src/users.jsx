@@ -4,8 +4,24 @@ import { Icon, Modal, Breadcrumb, useToast, cx } from './ui.jsx';
 import { SUBJECTS } from './store.js';
 import { TAB_DEFS, allPerms, validId, normId, genPassword, permsSummary, isRealEmail } from './accounts.js';
 
+/* قائمة منسدلة بالصفوف: لو اتختار صف مواده هي اللي بتظهر للمستخدم، ولو «بدون صف» المالك بيختار المواد يدويًا */
+function GradeSelect({ grades, value, onChange, id }) {
+  const g = grades.find(x => x.id === value);
+  return (
+    <div className="field">
+      <label htmlFor={id}>الصف الدراسي</label>
+      <select id={id} value={value} onChange={e => onChange(e.target.value)}>
+        <option value="">بدون صف (اختيار المواد يدويًا)</option>
+        {grades.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+      </select>
+      {grades.length === 0 && <span className="muted small">لسه مفيش صفوف. أضفها من <a href="#/grades">الصف الدراسي</a>.</span>}
+      {g && <span className="muted small">المواد: {SUBJECTS.filter(s => (g.subjects || []).includes(s.key)).map(s => s.label).join('، ') || 'مفيش'}</span>}
+    </div>
+  );
+}
+
 /* اختيار الصلاحيات: المواد المسموحة + الصفحات (التبويبات) المسموحة */
-function PermsEditor({ value, onChange }) {
+function PermsEditor({ value, onChange, byGrade }) {
   /* بنستخدم الصيغة الدالّية عشان أي ضغطتين ورا بعض ما يضيّعوش بعض */
   const toggle = (key, k) => onChange(v => {
     const cur = new Set(v[key]);
@@ -17,14 +33,14 @@ function PermsEditor({ value, onChange }) {
   const tabs = TAB_DEFS.map(t => t.k);
   return (
     <div className="perms">
-      <fieldset>
+      {!byGrade && <fieldset>
         <legend>المواد المسموحة <button type="button" className="link small" onClick={() => all('subjects', subs)}>{value.subjects.length === subs.length ? 'إلغاء الكل' : 'تحديد الكل'}</button></legend>
         <div className="checks">
           {SUBJECTS.map(s => (
             <label key={s.key} className="check"><input type="checkbox" checked={value.subjects.includes(s.key)} onChange={() => toggle('subjects', s.key)} /> {s.label}</label>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
       <fieldset>
         <legend>الصفحات المسموحة جوه المادة (إضافة الملفات وإنشاء الامتحانات بتبقى خاصة بالمستخدم نفسه) <button type="button" className="link small" onClick={() => all('tabs', tabs)}>{value.tabs.length === tabs.length ? 'إلغاء الكل' : 'تحديد الكل'}</button></legend>
         <div className="checks">
@@ -37,7 +53,7 @@ function PermsEditor({ value, onChange }) {
   );
 }
 
-function NewUserModal({ onClose, onCreated }) {
+function NewUserModal({ grades, onClose, onCreated }) {
   const notify = useToast();
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -45,6 +61,7 @@ function NewUserModal({ onClose, onCreated }) {
   const [show, setShow] = useState(true);
   const [must, setMust] = useState(true);
   const [perms, setPerms] = useState(() => ({ ...allPerms(), tabs: ['library', 'exams'] }));
+  const [gradeId, setGradeId] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
@@ -55,7 +72,8 @@ function NewUserModal({ onClose, onCreated }) {
     if (pw.length < 6) return setErr('كلمة السر لازم 6 حروف أو أرقام على الأقل.');
     setBusy(true);
     try {
-      const acc = await cloud.createAccount({ identifier: id, name, password: pw, perms, mustChange: must });
+      const g = grades.find(x => x.id === gradeId);
+      const acc = await cloud.createAccount({ identifier: id, name, password: pw, perms: g ? { ...perms, subjects: g.subjects || [] } : perms, mustChange: must, gradeId: g ? g.id : null });
       setDone({ id: normId(id), pw });
       onCreated(acc);
     } catch (e) { setErr(cloud.friendlyError(e)); }
@@ -97,20 +115,24 @@ function NewUserModal({ onClose, onCreated }) {
         </div>
       </div>
       <label className="check"><input type="checkbox" checked={must} onChange={e => setMust(e.target.checked)} /> يغيّر كلمة السر أول ما يدخل</label>
-      <PermsEditor value={perms} onChange={setPerms} />
+      <GradeSelect id="nu-grade" grades={grades} value={gradeId} onChange={setGradeId} />
+      <PermsEditor value={perms} onChange={setPerms} byGrade={!!gradeId} />
       {err && <p className="err-text" role="alert">{err}</p>}
     </Modal>
   );
 }
 
-function EditUserModal({ acc, onClose, onSaved }) {
+function EditUserModal({ acc, grades, onClose, onSaved }) {
   const [name, setName] = useState(acc.name || '');
   const [perms, setPerms] = useState({ subjects: (acc.perms && acc.perms.subjects) || [], tabs: (acc.perms && acc.perms.tabs) || [] });
+  const [gradeId, setGradeId] = useState(grades.some(g => g.id === acc.gradeId) ? acc.gradeId : '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const save = async () => {
     setBusy(true); setErr('');
-    try { await cloud.updateAccount(acc.uid, { name: name.trim(), perms }); onSaved({ ...acc, name: name.trim(), perms }); } catch (e) { setErr(cloud.friendlyError(e)); }
+    const g = grades.find(x => x.id === gradeId);
+    const np = g ? { ...perms, subjects: g.subjects || [] } : perms;
+    try { await cloud.updateAccount(acc.uid, { name: name.trim(), perms: np, gradeId: g ? g.id : null }); onSaved({ ...acc, name: name.trim(), perms: np, gradeId: g ? g.id : null }); } catch (e) { setErr(cloud.friendlyError(e)); }
     setBusy(false);
   };
   return (
@@ -124,7 +146,8 @@ function EditUserModal({ acc, onClose, onSaved }) {
         <label htmlFor="eu-name">الاسم</label>
         <input id="eu-name" type="text" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
       </div>
-      <PermsEditor value={perms} onChange={setPerms} />
+      <GradeSelect id="eu-grade" grades={grades} value={gradeId} onChange={setGradeId} />
+      <PermsEditor value={perms} onChange={setPerms} byGrade={!!gradeId} />
       {err && <p className="err-text" role="alert">{err}</p>}
     </Modal>
   );
@@ -183,6 +206,7 @@ function ResetPasswordModal({ acc, onClose, onDone }) {
 export function UsersPage({ openNew }) {
   const notify = useToast();
   const [list, setList] = useState(null);
+  const [grades, setGrades] = useState([]);
   const [err, setErr] = useState('');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -192,6 +216,7 @@ export function UsersPage({ openNew }) {
   const load = async () => {
     setErr('');
     try { setList(await cloud.listAccounts()); } catch (e) { setErr(cloud.friendlyError(e)); setList([]); }
+    try { setGrades(await cloud.listGrades()); } catch { /* الصفوف لسه ماتفعلتش في القواعد: الصفحة تفضل شغالة */ }
   };
   useEffect(() => { load(); }, []);
   useEffect(() => { if (openNew) setAdding(true); }, [openNew]);
@@ -224,11 +249,12 @@ export function UsersPage({ openNew }) {
             <div className="ei-main">
               <h3>{a.name || a.identifier} {a.role === 'owner' && <span className="count">المالك</span>} {a.active === false && <span className="count off-badge">موقوف</span>} {a.mustChange && a.role !== 'owner' && <span className="count">لسه هيغيّر كلمة السر</span>}</h3>
               <div className="muted small" dir="ltr" style={{ textAlign: 'right' }}>{a.identifier}</div>
-              <div className="muted small">{permsSummary(a)}</div>
+              {a.role !== 'owner' && <div className="muted small">الصف: {(grades.find(g => g.id === a.gradeId) || {}).name || 'بدون صف'}</div>}
+              <div className="muted small">{permsSummary(a, grades)}</div>
             </div>
             {a.role !== 'owner' && (
               <div className="ei-actions">
-                <button className="btn" onClick={() => setEditing(a)}><Icon name="edit" size={16} /> الصلاحيات</button>
+                <button className="btn" onClick={() => setEditing(a)}><Icon name="edit" size={16} /> الصف والصلاحيات</button>
                 <button className="btn" onClick={() => setResetting(a)}><Icon name="shield" size={16} /> كلمة السر</button>
                 <button className={cx('btn', a.active !== false && 'danger-ghost')} onClick={() => toggle(a)}>{a.active === false ? 'تفعيل' : 'إيقاف'}</button>
                 <button className="icon-btn danger" aria-label={'حذف ' + (a.name || a.identifier)} title="حذف المستخدم" onClick={() => setDeleting(a)}><Icon name="trash" size={18} /></button>
@@ -238,7 +264,7 @@ export function UsersPage({ openNew }) {
         ))}
         {list && list.length === 0 && !err && <p className="muted">لسه مفيش مستخدمين.</p>}
       </div>
-      {adding && <NewUserModal onClose={closeAdd} onCreated={acc => setList(l => [...(l || []), acc])} />}
+      {adding && <NewUserModal grades={grades} onClose={closeAdd} onCreated={acc => setList(l => [...(l || []), acc])} />}
       {deleting && (
         <Modal title="حذف المستخدم" onClose={() => setDeleting(null)}
           footer={<>
@@ -250,7 +276,7 @@ export function UsersPage({ openNew }) {
         </Modal>
       )}
       {resetting && <ResetPasswordModal acc={resetting} onClose={() => setResetting(null)} onDone={() => patch({ ...resetting, mustChange: true })} />}
-      {editing && <EditUserModal acc={editing} onClose={() => setEditing(null)} onSaved={acc => { patch(acc); setEditing(null); notify('اتحفظت الصلاحيات'); }} />}
+      {editing && <EditUserModal acc={editing} grades={grades} onClose={() => setEditing(null)} onSaved={acc => { patch(acc); setEditing(null); notify('اتحفظ الصف والصلاحيات'); }} />}
     </main>
   );
 }

@@ -19,7 +19,8 @@ export function Home() {
     const st = libStats(m);
     return { has: m.length > 0, pages: st.pages, legacy: st.legacy, q: st.q };
   };
-  const { can } = useContext(AuthCtx);
+  const { can, account, grades } = useContext(AuthCtx);
+  const myGrade = !can.owner && account && account.gradeId ? (grades || []).find(g => g.id === account.gradeId) : null;
   const subs = [...SUBJECTS, ...(stat('none').has ? [NOSUBJ] : [])].filter(s => can.subject(s.key));
   return (
     <main className="container home">
@@ -33,7 +34,7 @@ export function Home() {
         </ul>
       </section>
 
-      <h2 className="section-title">اختار المادة</h2>
+      <h2 className="section-title">اختار المادة{myGrade && <span className="count">{myGrade.name}</span>}</h2>
       <div className="subjects">
         {subs.map(s => {
           const st = stat(s.key);
@@ -60,6 +61,16 @@ export function Home() {
           </span>
           <Icon name="back" size={20} className="sc-arrow" />
         </a>
+        {can.owner && (
+          <a className="subject-card tool" href="#/grades" style={{ '--accent': '#ea580c' }}>
+            <span className="badge"><Icon name="grade" size={28} /></span>
+            <span className="sc-body">
+              <b>الصف الدراسي</b>
+              <span className="sc-meta">الصفوف ومواد كل صف</span>
+            </span>
+            <Icon name="back" size={20} className="sc-arrow" />
+          </a>
+        )}
         {can.owner && (
           <a className="subject-card tool" href="#/users" style={{ '--accent': '#7c3aed' }}>
             <span className="badge"><Icon name="user" size={28} /></span>

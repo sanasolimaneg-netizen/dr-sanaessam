@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node deploy-rules.mjs && node build.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

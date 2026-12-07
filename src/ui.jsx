@@ -30,6 +30,7 @@ const P = {
   logo: ['M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z', 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z'],
   shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'm9 12 2 2 4-4'],
   layers: ['m12 2 10 5-10 5L2 7z', 'm2 17 10 5 10-5', 'm2 12 10 5 10-5'],
+  grade: ['M22 10 12 5 2 10l10 5z', 'M6 12v5c3 3 9 3 12 0v-5', 'M22 10v6'],
   device: ['M5 2h14a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z', 'M12 18h.01'],
 };
 
@@ -46,6 +47,11 @@ export function Icon({ name, size = 20, className, ...rest }) {
 export function SubjectIcon({ meta, size = 26 }) {
   if (meta.icon === 'ar') return <span className="glyph" style={{ fontSize: size }}>ع</span>;
   if (meta.icon === 'en') return <span className="glyph latin" style={{ fontSize: size * 0.8 }}>Aa</span>;
+  if (meta.icon === 'letter') {
+    const t = String(meta.label || '').trim();
+    const w = t.length > 3 && t.startsWith('ال') ? t.slice(2) : t;
+    return <span className="glyph" style={{ fontSize: size * 0.9 }}>{w.charAt(0)}</span>;
+  }
   return <Icon name={meta.icon} size={size} />;
 }
 
