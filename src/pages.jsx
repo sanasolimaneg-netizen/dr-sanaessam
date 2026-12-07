@@ -1276,7 +1276,6 @@ function ResultsTab({ subject, exams, active }) {
           </article>
         );
       })}
-      {ansEx && <AnswersModal ex={ansEx} onClose={() => setAnsEx(null)} />}
       {review && <ReviewWrong ex={review.ex} h={review.h} n={review.n} onClose={() => setReview(null)} />}
     </section>
   );
