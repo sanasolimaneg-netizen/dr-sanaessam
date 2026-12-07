@@ -8,6 +8,7 @@ export const TAB_DEFS = [
   { k: 'library', t: 'الدروس' },
   { k: 'exam', t: 'إنشاء امتحان' },
   { k: 'exams', t: 'الامتحانات' },
+  { k: 'answers', t: 'عرض إجابات الامتحانات' },
 ];
 export const USER_DOMAIN = 'users.dr-sana.app';
 

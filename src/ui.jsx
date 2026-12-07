@@ -69,7 +69,7 @@ export function Toasts({ items }) {
 }
 
 /* ---------- نافذة منبثقة ---------- */
-export function Modal({ title, onClose, children, footer }) {
+export function Modal({ title, onClose, children, footer, wide }) {
   const ref = useRef(null);
   const tid = useId();
   useEffect(() => {
@@ -97,7 +97,7 @@ export function Modal({ title, onClose, children, footer }) {
   }, []);
   return (
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={tid} ref={ref} tabIndex={-1}>
+      <div className={cx('modal', wide && 'wide')} role="dialog" aria-modal="true" aria-labelledby={tid} ref={ref} tabIndex={-1}>
         <div className="modal-head">
           <h2 id={tid}>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="إغلاق"><Icon name="close" size={20} /></button>

@@ -7,6 +7,7 @@ import {
 } from './store.js';
 import { pageLabel, parsePageSearch, matchPage, inLesson } from './pagelogic.js';
 import * as cloud from './cloud.js';
+import { AnswersModal } from './answers.jsx';
 
 /* =========================================================
    الصفحة الرئيسية: اختيار المادة
@@ -1275,6 +1276,7 @@ function ResultsTab({ subject, exams, active }) {
           </article>
         );
       })}
+      {ansEx && <AnswersModal ex={ansEx} onClose={() => setAnsEx(null)} />}
       {review && <ReviewWrong ex={review.ex} h={review.h} n={review.n} onClose={() => setReview(null)} />}
     </section>
   );
@@ -1296,6 +1298,8 @@ export function ResultsPage() {
 function ExamsList({ exams, onStart, onStartWrong, onRename, onDelete, goCreate }) {
   const { can } = useContext(AuthCtx);
   const canMake = can.owner || can.tab('exam');
+  const canAnswers = can.owner || can.tab('answers');
+  const [ansEx, setAnsEx] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const [nm, setNm] = useState('');
   const [del, setDel] = useState(null);
@@ -1359,6 +1363,7 @@ function ExamsList({ exams, onStart, onStartWrong, onRename, onDelete, goCreate 
                 <Icon name="shuffle" size={16} /> الأخطاء فقط <span className="count">{left}</span>
               </button>
             )}
+            {canAnswers && <button className="btn" onClick={() => setAnsEx(ex)} title="عرض الأسئلة والإجابات"><Icon name="list" size={16} /> الإجابات</button>}
             {!ex._sh && <button className="icon-btn" aria-label={'تغيير اسم ' + ex.name} title="تغيير الاسم" onClick={() => { setRenaming(ex); setNm(ex.name); }}><Icon name="edit" size={18} /></button>}
             {!ex._sh && <button className="icon-btn danger" aria-label={'حذف ' + ex.name} title="حذف" onClick={() => setDel(ex)}><Icon name="trash" size={18} /></button>}
           </div>

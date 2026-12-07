@@ -524,3 +524,8 @@ textarea.prompt-area{min-height:340px;font-size:14.5px}
 .src-head{padding:10px 12px 2px;font-weight:700;font-size:14px;color:var(--brand)}
 .src-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%}
 .src-add input{flex:1;min-width:160px}
+
+/* نافذة الإجابات */
+.modal.wide{max-width:760px}
+.ans-search{position:sticky;top:-12px;z-index:2;background:var(--surface);padding:12px 0 8px;margin-top:-12px}
+.ans-list .qn{display:inline-flex;min-width:28px;height:28px;align-items:center;justify-content:center;border-radius:8px;background:var(--accent,var(--surface2));color:inherit;font-weight:700;margin-inline-end:6px;padding:0 6px}
