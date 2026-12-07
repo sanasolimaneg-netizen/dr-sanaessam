@@ -8,6 +8,7 @@ import {
 import { pageLabel, parsePageSearch, matchPage, inLesson } from './pagelogic.js';
 import * as cloud from './cloud.js';
 import { AnswersModal } from './answers.jsx';
+import { buildPrompt, PTYPES, DEFAULT_PB } from './promptgen.js';
 
 /* =========================================================
    الصفحة الرئيسية: اختيار المادة
@@ -399,6 +400,11 @@ function AddFile({ subject, meta, lib, commit, onSaved }) {
         </button>
       </div>
 
+      <details className="help" open>
+        <summary>مولّد برومبت NotebookLM (الصفحات وعدد الأسئلة لكل نوع)</summary>
+        <PromptBuilder />
+      </details>
+
       <details className="help">
         <summary>الصيغة المطلوبة للملفين وبرومبت NotebookLM</summary>
         <p>الأرقام لازم تكون متسلسلة 1، 2، 3... في الملفين، ونفس الرقم = نفس السؤال. السؤال اللي تحته اختيارات (أ ب ج د) بيتحسب اختياري، واللي من غير اختيارات بيتحسب مقالي. لو رفعت أكتر من ملف، كل ملف بيبدأ ترقيمه من 1 واختار ملفات الأسئلة والإجابات بنفس الترتيب.</p>
@@ -415,6 +421,79 @@ function AddFile({ subject, meta, lib, commit, onSaved }) {
         </Modal>
       )}
     </section>
+  );
+}
+
+/* مولّد البرومبت: بتحدد أول وآخر صفحة وعدد الأسئلة لكل نوع، والبرومبت بيطلع جاهز تنسخه في NotebookLM بنفس صيغة الملفين */
+const PB_KEY = 'prompt_builder_v1';
+function PromptBuilder() {
+  const [s, setS] = useState(() => {
+    try {
+      const o = JSON.parse(localStorage.getItem(PB_KEY) || '{}');
+      return { ...DEFAULT_PB, ...o, on: { ...DEFAULT_PB.on, ...(o.on || {}) }, n: { ...DEFAULT_PB.n, ...(o.n || {}) } };
+    } catch { return DEFAULT_PB; }
+  });
+  const [edit, setEdit] = useState(null); /* تعديل يدوي على النص الجاهز (مش بيتحفظ) */
+  const upd = patch => {
+    setEdit(null);
+    setS(v => {
+      const nv = { ...v, ...patch };
+      try { localStorage.setItem(PB_KEY, JSON.stringify(nv)); } catch { /* مش مشكلة */ }
+      return nv;
+    });
+  };
+  const res = useMemo(() => buildPrompt(s), [s]);
+  const num = (v, max) => (v === '' ? '' : Math.min(max, Math.max(0, parseInt(v, 10) || 0)));
+  const text = edit != null ? edit : res.ok ? res.prompt : '';
+  return (
+    <div className="prompt-edit">
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <div className="field">
+          <label htmlFor="pb-from">من صفحة</label>
+          <input id="pb-from" type="number" min="1" inputMode="numeric" value={s.from} onChange={e => upd({ from: num(e.target.value, 99999) })} style={{ width: 110 }} />
+        </div>
+        <div className="field">
+          <label htmlFor="pb-to">إلى صفحة</label>
+          <input id="pb-to" type="number" min="1" inputMode="numeric" value={s.to} onChange={e => upd({ to: num(e.target.value, 99999) })} style={{ width: 110 }} />
+        </div>
+      </div>
+
+      <fieldset className="perms" style={{ marginTop: 12 }}>
+        <legend>أنواع الأسئلة وعدد كل نوع (اختار اللي عاوزه بس)</legend>
+        <div className="seg" role="radiogroup" aria-label="طريقة العدد" style={{ gridTemplateColumns: 'repeat(2,1fr)', margin: '4px 0 10px' }}>
+          {[['page', 'العدد لكل صفحة'], ['total', 'العدد إجمالي على كل الصفحات']].map(([v, t]) => (
+            <label key={v} className={cx('seg-item', s.mode === v && 'on')}>
+              <input type="radio" name="pb-mode" checked={s.mode === v} onChange={() => upd({ mode: v })} />{t}
+            </label>
+          ))}
+        </div>
+        {PTYPES.map(t => (
+          <div key={t.k} className="row" style={{ marginTop: 8 }}>
+            <label className="check" style={{ margin: 0, minWidth: 150 }}>
+              <input type="checkbox" checked={!!s.on[t.k]} onChange={e => upd({ on: { ...s.on, [t.k]: e.target.checked } })} /> {t.label}
+            </label>
+            <input type="number" min="0" max="50" inputMode="numeric" aria-label={'عدد أسئلة ' + t.label} disabled={!s.on[t.k]} value={s.n[t.k]}
+              onChange={e => upd({ n: { ...s.n, [t.k]: num(e.target.value, 50) } })} style={{ width: 90 }} />
+          </div>
+        ))}
+        <p className="muted small" style={{ marginTop: 10 }}>«صح وغلط» بيتحفظ في الموقع كسؤال اختياري باختيارين (صح / غلط)، و«أكمل» بيتحفظ كسؤال مقالي إجابته الكلمة الناقصة، وكله بنفس ترقيم الصفحات والأسئلة في ملف الأسئلة وملف الإجابات.</p>
+      </fieldset>
+
+      {res.ok ? (
+        <>
+          <p className="muted small" style={{ margin: '10px 0 6px' }}>
+            {res.pages} {res.pages === 1 ? 'صفحة' : 'صفحات'} · {res.total} سؤال ({res.items.map(x => `${x.count} ${x.label}`).join(' + ')}{s.mode === 'total' ? '' : ' لكل صفحة'})
+          </p>
+          <textarea className="prompt-area" aria-label="البرومبت الجاهز" value={text} onChange={e => setEdit(e.target.value)} spellCheck={false} />
+          <div className="row">
+            <CopyBtn text={text} />
+            {edit != null && <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setEdit(null)}>تراجع عن تعديلي</button>}
+          </div>
+        </>
+      ) : (
+        <p className="muted" role="status" style={{ marginTop: 10 }}>{res.error}</p>
+      )}
+    </div>
   );
 }
 

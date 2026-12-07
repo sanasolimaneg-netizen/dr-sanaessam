@@ -35,31 +35,98 @@ function GradeModal({ grade, list, onClose, onSaved }) {
   );
 }
 
-/* إضافة مادة لصف أو تعديل اسمها ولونها */
-function SubjectModal({ subject, gradeName, siblings, onClose, onSaved }) {
-  const [name, setName] = useState(subject ? subject.label : '');
-  const [color, setColor] = useState(subject ? subject.accent : COLORS[SUBJECTS.length % COLORS.length]);
+const colorAt = i => COLORS[(SUBJECTS.length + i) % COLORS.length];
+const splitNames = t => t.split(/[\n,،؛;]+/).map(x => x.trim()).filter(Boolean);
+
+/* إضافة مادة أو أكتر مرة واحدة تحت الصف: كل سطر مادة (اسم + لون). Enter بيضيف سطر جديد، واللصق من قايمة بيفصلها لسطور */
+function AddSubjectsModal({ gradeName, siblings, onClose, onSaved }) {
+  const rid = React.useRef(1);
+  const mk = (name = '', i = 0) => ({ id: rid.current++, name, color: colorAt(i) });
+  const [rows, setRows] = useState(() => [mk('', 0)]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const setRow = (id, patch) => setRows(r => r.map(x => (x.id === id ? { ...x, ...patch } : x)));
+  const addRow = () => setRows(r => [...r, mk('', r.length)]);
+  const paste = (id, e) => {
+    const t = e.clipboardData.getData('text');
+    if (!/[\n,،؛;]/.test(t)) return;
+    e.preventDefault();
+    const names = splitNames(t);
+    setRows(r => {
+      const i = r.findIndex(x => x.id === id);
+      const cur = r[i];
+      const added = names.slice(cur.name.trim() ? 0 : 1).map((n, k) => mk(n, r.length + k));
+      const first = cur.name.trim() ? [cur] : [{ ...cur, name: names[0] }];
+      return [...r.slice(0, i), ...first, ...added, ...r.slice(i + 1)];
+    });
+  };
+  const filled = rows.filter(r => r.name.trim());
+  const save = async () => {
+    setErr('');
+    if (!filled.length) return setErr('اكتب اسم مادة واحدة على الأقل.');
+    const seen = new Set(siblings.map(s => s.label.trim()));
+    for (const r of filled) {
+      const n = r.name.trim();
+      if (seen.has(n)) return setErr(`«${n}» مكررة أو موجودة في الصف ده.`);
+      seen.add(n);
+    }
+    setBusy(true);
+    try { await onSaved(filled.map(r => ({ label: r.name.trim(), accent: r.color }))); } catch (e) { setErr(cloud.friendlyError(e)); setBusy(false); }
+  };
+  return (
+    <Modal title={'مواد جديدة' + (gradeName ? ' · ' + gradeName : '')} onClose={onClose}
+      footer={<>
+        <button className="btn ghost" onClick={onClose}>إلغاء</button>
+        <button className="btn primary" onClick={save} disabled={busy}>{busy ? 'استنى...' : filled.length > 1 ? `إضافة ${filled.length} مواد` : 'إضافة المادة'}</button>
+      </>}>
+      <div className="field">
+        <label>أسماء المواد</label>
+        <div className="subj-rows">
+          {rows.map((r, i) => (
+            <div key={r.id} className="row-inline">
+              <input type="text" maxLength={40} value={r.name} aria-label={'اسم المادة ' + (i + 1)} {...(i === 0 ? { 'data-autofocus': true } : { autoFocus: true })}
+                onChange={e => setRow(r.id, { name: e.target.value })} onPaste={e => paste(r.id, e)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (r.name.trim() && i === rows.length - 1) addRow(); } }}
+                placeholder={i === 0 ? 'مثلًا: التاريخ' : 'مادة أخرى'} />
+              <input type="color" value={r.color} onChange={e => setRow(r.id, { color: e.target.value })} aria-label={'لون المادة ' + (i + 1)} style={{ width: 44, height: 44, padding: 2, flex: '0 0 auto' }} />
+              {rows.length > 1 && <button type="button" className="icon-btn danger" aria-label={'شيل السطر ' + (i + 1)} onClick={() => setRows(x => x.filter(y => y.id !== r.id))}><Icon name="close" size={18} /></button>}
+            </div>
+          ))}
+        </div>
+        <div className="row-inline" style={{ marginTop: 8 }}>
+          <button type="button" className="btn ghost sm" onClick={addRow}><Icon name="plus" size={16} /> مادة أخرى</button>
+        </div>
+        <span className="muted small">اضغط Enter لإضافة سطر جديد، أو الصق قايمة مواد (كل مادة في سطر أو بينها فاصلة) وهتتوزّع لوحدها.</span>
+      </div>
+      {err && <p className="err-text" role="alert">{err}</p>}
+    </Modal>
+  );
+}
+
+/* تعديل اسم مادة ولونها */
+function SubjectModal({ subject, siblings, onClose, onSaved }) {
+  const [name, setName] = useState(subject.label);
+  const [color, setColor] = useState(subject.accent);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const save = async () => {
     setErr('');
     const n = name.trim();
     if (!n) return setErr('اكتب اسم المادة.');
-    if (siblings.some(s => s.key !== (subject && subject.key) && s.label.trim() === n)) return setErr('فيه مادة بنفس الاسم ده في الصف ده.');
+    if (siblings.some(s => s.key !== subject.key && s.label.trim() === n)) return setErr('فيه مادة بنفس الاسم ده في الصف ده.');
     setBusy(true);
     try { await onSaved(n, color); } catch (e) { setErr(cloud.friendlyError(e)); setBusy(false); }
   };
   return (
-    <Modal title={subject ? 'تعديل المادة' : 'مادة جديدة' + (gradeName ? ' · ' + gradeName : '')} onClose={onClose}
+    <Modal title="تعديل المادة" onClose={onClose}
       footer={<>
         <button className="btn ghost" onClick={onClose}>إلغاء</button>
-        <button className="btn primary" onClick={save} disabled={busy}>{busy ? 'استنى...' : subject ? 'حفظ' : 'إضافة المادة'}</button>
+        <button className="btn primary" onClick={save} disabled={busy}>{busy ? 'استنى...' : 'حفظ'}</button>
       </>}>
       <div className="field">
         <label htmlFor="sm-name">اسم المادة</label>
         <div className="row-inline">
-          <input id="sm-name" type="text" maxLength={40} value={name} data-autofocus onChange={e => setName(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') save(); }} placeholder="مثلًا: التاريخ" />
+          <input id="sm-name" type="text" maxLength={40} value={name} data-autofocus onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save(); }} />
           <input type="color" value={color} onChange={e => setColor(e.target.value)} aria-label="لون المادة" style={{ width: 44, height: 44, padding: 2, flex: '0 0 auto' }} />
         </div>
       </div>
@@ -91,6 +158,8 @@ export function GradesPage() {
   const [delGrade, setDelGrade] = useState(null);
   const [subjModal, setSubjModal] = useState(null); /* {grade, subject?} */
   const [delSubj, setDelSubj] = useState(null);
+  const [open, setOpen] = useState(() => new Set());
+  const toggleOpen = id => setOpen(o => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   /* بنحمّل الصفوف والمواد ونحدّث سجل المواد في التطبيق كله */
   const load = async () => {
@@ -112,7 +181,16 @@ export function GradesPage() {
   const orphans = SUBJECTS.filter(s => !inAny.has(s.key) && list && list.length);
 
   const run = async (fn, okMsg) => {
-    try { await fn(); notify(okMsg); await load(); } catch (e) { notify(cloud.friendlyError(e), 'err'); }
+    try { const r = await fn(); notify(okMsg); await load(); return r; } catch (e) { notify(cloud.friendlyError(e), 'err'); }
+  };
+  /* تحريك صف لفوق أو لتحت: بنغيّر الشاشة فورًا وبعدين نحفظ الترتيب */
+  const move = async (i, d) => {
+    const j = i + d;
+    if (!list || j < 0 || j >= list.length) return;
+    const next = list.slice();
+    [next[i], next[j]] = [next[j], next[i]];
+    setList(next); setGrades(next);
+    try { await cloud.reorderGrades(next.map(g => g.id)); } catch (e) { notify(cloud.friendlyError(e), 'err'); load(); }
   };
 
   return (
@@ -126,25 +204,39 @@ export function GradesPage() {
       {err && <p className="err-text" role="alert">{err}</p>}
       {list === null && <p className="muted">جاري التحميل...</p>}
 
+      {list && list.length > 1 && (
+        <p style={{ margin: '4px 0' }}>
+          <button type="button" className="link small" onClick={() => setOpen(open.size === list.length ? new Set() : new Set(list.map(g => g.id)))}>{open.size === list.length ? 'طي الكل' : 'فتح الكل'}</button>
+          <span className="muted small"> · الأسهم بتغيّر ترتيب الصفوف في الصفحة الرئيسية وفي كل مكان.</span>
+        </p>
+      )}
       <div className="exams-list">
-        {(list || []).map(g => {
+        {(list || []).map((g, i) => {
           const subs = subjOfGrade(g);
+          const isOpen = open.has(g.id);
           return (
-            <article key={g.id} className="card" style={{ display: 'block' }}>
-              <div className="exam-item" style={{ padding: 0, boxShadow: 'none', border: 0 }}>
-                <div className="ei-main">
+            <article key={g.id} className="card acc-card">
+              <div className="acc-top">
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <button className="icon-btn" aria-label={'تحريك ' + g.name + ' لفوق'} title="لفوق" disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={18} /></button>
+                  <button className="icon-btn" aria-label={'تحريك ' + g.name + ' لتحت'} title="لتحت" disabled={i === list.length - 1} onClick={() => move(i, 1)}><Icon name="down" size={18} /></button>
+                </div>
+                <button type="button" className="acc-toggle" aria-expanded={isOpen} aria-controls={'acc-' + g.id} onClick={() => toggleOpen(g.id)}>
                   <h3>{g.name} <span className="count">{counts[g.id] || 0} مستخدم</span> <span className="count">{subs.length} مادة</span></h3>
-                </div>
-                <div className="ei-actions">
-                  <button className="btn" onClick={() => setSubjModal({ grade: g })}><Icon name="plus" size={16} /> مادة</button>
-                  <button className="icon-btn" aria-label={'تعديل اسم ' + g.name} title="تعديل اسم الصف" onClick={() => setGradeModal(g)}><Icon name="edit" size={18} /></button>
-                  <button className="icon-btn danger" aria-label={'حذف ' + g.name} title="حذف الصف" onClick={() => setDelGrade(g)}><Icon name="trash" size={18} /></button>
-                </div>
+                  <Icon name="down" size={20} className="acc-chev" />
+                </button>
               </div>
-              <div style={{ marginTop: 8 }}>
-                {subs.map(s => <SubjectRow key={s.key} s={s} onEdit={x => setSubjModal({ grade: g, subject: x })} onDelete={setDelSubj} />)}
-                {!subs.length && <p className="muted small" style={{ margin: '8px 0 0' }}>لسه مفيش مواد في الصف ده. اضغط «مادة» لإضافة أول مادة.</p>}
-              </div>
+              {isOpen && (
+                <div className="acc-body" id={'acc-' + g.id}>
+                  <div className="acc-actions">
+                    <button className="btn" onClick={() => setSubjModal({ grade: g })}><Icon name="plus" size={16} /> مواد</button>
+                    <button className="btn" onClick={() => setGradeModal(g)}><Icon name="edit" size={16} /> اسم الصف</button>
+                    <button className="icon-btn danger" aria-label={'حذف ' + g.name} title="حذف الصف" onClick={() => setDelGrade(g)}><Icon name="trash" size={18} /></button>
+                  </div>
+                  {subs.map(s => <SubjectRow key={s.key} s={s} onEdit={x => setSubjModal({ grade: g, subject: x })} onDelete={setDelSubj} />)}
+                  {!subs.length && <p className="muted small" style={{ margin: '8px 0 0' }}>لسه مفيش مواد في الصف ده. اضغط «مواد» وضيف مادة أو أكتر مرة واحدة.</p>}
+                </div>
+              )}
             </article>
           );
         })}
@@ -165,15 +257,23 @@ export function GradesPage() {
         onSaved={async n => {
           const g = gradeModal;
           setGradeModal(null);
-          await run(() => cloud.saveGrade({ id: g.id, name: n, subjects: g.id ? g.subjects || [] : [] }), g.id ? 'اتحفظ الصف' : 'اتضاف الصف، ضيف مواده من تحته');
+          const r = await run(() => cloud.saveGrade({ id: g.id, name: n, subjects: g.id ? g.subjects || [] : [] }), g.id ? 'اتحفظ الصف' : 'اتضاف الصف، ضيف مواده من تحته');
+          if (r && !g.id) setOpen(o => new Set([...o, r.id]));
         }} />}
 
-      {subjModal && <SubjectModal subject={subjModal.subject || null} gradeName={subjModal.grade && subjModal.grade.name}
+      {subjModal && !subjModal.subject && <AddSubjectsModal gradeName={subjModal.grade && subjModal.grade.name}
+        siblings={subjModal.grade ? subjOfGrade(subjModal.grade) : SUBJECTS} onClose={() => setSubjModal(null)}
+        onSaved={async items => {
+          const { grade } = subjModal;
+          setSubjModal(null);
+          await run(() => cloud.addGradeSubjects(grade, items), items.length > 1 ? `اتضافت ${items.length} مواد` : 'اتضافت المادة');
+        }} />}
+      {subjModal && subjModal.subject && <SubjectModal subject={subjModal.subject}
         siblings={subjModal.grade ? subjOfGrade(subjModal.grade) : SUBJECTS} onClose={() => setSubjModal(null)}
         onSaved={async (label, accent) => {
-          const { grade, subject } = subjModal;
+          const { subject } = subjModal;
           setSubjModal(null);
-          await run(() => (subject ? cloud.saveSubject({ key: subject.key, label, accent }) : cloud.addGradeSubject(grade, { label, accent })), subject ? 'اتحفظت المادة' : 'اتضافت المادة');
+          await run(() => cloud.saveSubject({ key: subject.key, label, accent }), 'اتحفظت المادة');
         }} />}
 
       {delGrade && (

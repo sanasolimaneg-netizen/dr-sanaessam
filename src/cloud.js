@@ -159,7 +159,7 @@ export async function seedDefaults() {
   const subs = defaultSubjects();
   const b = writeBatch(db);
   subs.forEach((x, i) => b.set(doc(db, 'subjects', x.key), { label: x.label, accent: x.accent, createdAt: now + i }));
-  if (g.empty) b.set(doc(db, 'grades', 'g3sec'), { name: 'الصف الثالث الثانوي', subjects: subs.map(x => x.key), createdAt: now });
+  if (g.empty) b.set(doc(db, 'grades', 'g3sec'), { name: 'الصف الثالث الثانوي', subjects: subs.map(x => x.key), order: 0, createdAt: now });
   await b.commit();
   return true;
 }
@@ -170,11 +170,19 @@ export async function saveSubject({ key, label, accent }) {
   await setDoc(doc(db, 'subjects', k), { ...data, createdAt: Date.now() });
   return subjMeta(k, data);
 }
-/* إضافة مادة جديدة تحت صف */
-export async function addGradeSubject(grade, { label, accent }) {
-  const m = await saveSubject({ label, accent });
-  await saveGrade({ id: grade.id, name: grade.name, subjects: [...(grade.subjects || []), m.key] });
-  return m;
+/* إضافة مادة أو أكتر مرة واحدة تحت صف (items: [{label, accent}]) */
+export async function addGradeSubjects(grade, items) {
+  const now = Date.now();
+  const b = writeBatch(db);
+  const metas = items.map((it, i) => {
+    const key = 's' + newId() + i;
+    const data = { label: it.label.trim(), accent: it.accent || '#0d9488' };
+    b.set(doc(db, 'subjects', key), { ...data, createdAt: now + i });
+    return subjMeta(key, data);
+  });
+  await b.commit();
+  await saveGrade({ id: grade.id, name: grade.name, subjects: [...(grade.subjects || []), ...metas.map(m => m.key)] });
+  return metas;
 }
 /* حذف مادة: بتتشال من الصفوف ومن صلاحيات المستخدمين. الملفات اللي اتضافت عليها بتظهر للمالك تحت «ملفات قديمة بدون مادة» */
 export async function deleteSubject(key) {
@@ -188,14 +196,26 @@ export async function deleteSubject(key) {
 /* ---------- الصفوف الدراسية (grades/{id}): {name, subjects:[مفاتيح المواد], createdAt} ---------- */
 export async function listGrades() {
   const s = await getDocs(collection(db, 'grades'));
-  return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  /* الترتيب بحقل order (المالك بيغيّره من الصفحة)، والصفوف اللي لسه من غير order ترتيبها بتاريخ الإنشاء */
+  return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+    .map((g, i) => ({ ...g, _pos: typeof g.order === 'number' ? g.order : i })).sort((a, b) => a._pos - b._pos)
+    .map(({ _pos, ...g }) => g);
+}
+/* حفظ ترتيب الصفوف: ids بالترتيب الجديد */
+export async function reorderGrades(ids) {
+  const b = writeBatch(db);
+  ids.forEach((id, i) => b.update(doc(db, 'grades', id), { order: i }));
+  await b.commit();
 }
 /* حفظ صف (جديد لو من غير id). المستخدمين اللي في الصف ده بيتحدّث كمان نسخة مواده المحفوظة في صلاحياتهم */
 export async function saveGrade({ id, name, subjects }) {
   const gid = id || newId();
   const data = { name: name.trim(), subjects: subjects || [] };
   if (id) await updateDoc(doc(db, 'grades', gid), data);
-  else await setDoc(doc(db, 'grades', gid), { ...data, createdAt: Date.now() });
+  else {
+    const all = await listGrades();
+    await setDoc(doc(db, 'grades', gid), { ...data, order: all.length, createdAt: Date.now() });
+  }
   if (id) {
     const snap = await getDocs(query(collection(db, 'accounts'), where('gradeId', '==', gid)));
     if (!snap.empty) {
