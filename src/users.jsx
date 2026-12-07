@@ -21,7 +21,8 @@ function GradeSelect({ grades, value, onChange, id }) {
 }
 
 /* اختيار الصلاحيات: المواد المسموحة + الصفحات (التبويبات) المسموحة */
-function PermsEditor({ value, onChange, byGrade }) {
+function PermsEditor({ value, onChange, byGrade, grades = [] }) {
+  const gradeHint = k => { const g = grades.find(x => (x.subjects || []).includes(k)); return g ? ` (${g.name})` : ''; };
   /* بنستخدم الصيغة الدالّية عشان أي ضغطتين ورا بعض ما يضيّعوش بعض */
   const toggle = (key, k) => onChange(v => {
     const cur = new Set(v[key]);
@@ -37,7 +38,7 @@ function PermsEditor({ value, onChange, byGrade }) {
         <legend>المواد المسموحة <button type="button" className="link small" onClick={() => all('subjects', subs)}>{value.subjects.length === subs.length ? 'إلغاء الكل' : 'تحديد الكل'}</button></legend>
         <div className="checks">
           {SUBJECTS.map(s => (
-            <label key={s.key} className="check"><input type="checkbox" checked={value.subjects.includes(s.key)} onChange={() => toggle('subjects', s.key)} /> {s.label}</label>
+            <label key={s.key} className="check"><input type="checkbox" checked={value.subjects.includes(s.key)} onChange={() => toggle('subjects', s.key)} /> {s.label}{gradeHint(s.key)}</label>
           ))}
         </div>
       </fieldset>}
@@ -116,7 +117,7 @@ function NewUserModal({ grades, onClose, onCreated }) {
       </div>
       <label className="check"><input type="checkbox" checked={must} onChange={e => setMust(e.target.checked)} /> يغيّر كلمة السر أول ما يدخل</label>
       <GradeSelect id="nu-grade" grades={grades} value={gradeId} onChange={setGradeId} />
-      <PermsEditor value={perms} onChange={setPerms} byGrade={!!gradeId} />
+      <PermsEditor value={perms} onChange={setPerms} byGrade={!!gradeId} grades={grades} />
       {err && <p className="err-text" role="alert">{err}</p>}
     </Modal>
   );
@@ -147,7 +148,7 @@ function EditUserModal({ acc, grades, onClose, onSaved }) {
         <input id="eu-name" type="text" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
       </div>
       <GradeSelect id="eu-grade" grades={grades} value={gradeId} onChange={setGradeId} />
-      <PermsEditor value={perms} onChange={setPerms} byGrade={!!gradeId} />
+      <PermsEditor value={perms} onChange={setPerms} byGrade={!!gradeId} grades={grades} />
       {err && <p className="err-text" role="alert">{err}</p>}
     </Modal>
   );

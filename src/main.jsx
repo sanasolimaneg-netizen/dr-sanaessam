@@ -8,7 +8,7 @@ import { GradesPage } from './grades.jsx';
 import { makeCan } from './accounts.js';
 import { Home, SubjectPage, ResultsPage } from './pages.jsx';
 import { ExamPage, ResultPage } from './exam.jsx';
-import { subjectMeta, uid, setCustomSubjects } from './store.js';
+import { subjectMeta, uid, setSubjects } from './store.js';
 import { OWNER_UID } from './firebase-config.js';
 import { ProfileButton } from './profile.jsx';
 
@@ -189,7 +189,9 @@ function Root() {
     await cloud.attach(user, account);
     /* الصفوف بتحدد مواد المستخدم؛ لو القواعد لسه ماتحدّثتش بنكمّل بالمواد المحفوظة في حسابه */
     let grades = [];
-    try { setCustomSubjects(await cloud.listSubjects()); } catch { /* القواعد لسه ماتحدّثتش: بنكمّل بالمواد الأساسية */ }
+    /* المالك أول مرة: بنحط المواد الافتراضية تحت «الصف الثالث الثانوي» */
+    if (user.uid === OWNER_UID) { try { await cloud.seedDefaults(); } catch { /* مش مشكلة */ } }
+    try { setSubjects(await cloud.listSubjects()); } catch { /* القواعد لسه ماتحدّثتش: بنكمّل بالمواد الافتراضية */ }
     try { grades = await cloud.listGrades(); } catch { /* مش مشكلة */ }
     ready.current = user.uid;
     setSt({ phase: 'ready', user, account, grades, msg: '' });
@@ -209,6 +211,7 @@ function Root() {
     } catch (e) { setSt({ phase: 'error', user, account: null, msg: cloud.friendlyError(e) }); }
   }), [retry, open]);
 
+  const setGrades = useCallback(g => setSt(x => ({ ...x, grades: g })), []);
   const logout = useCallback(() => { window.location.hash = '#/'; return cloud.logout(); }, []);
   const can = React.useMemo(() => makeCan(st.account, !!st.user && st.user.uid === OWNER_UID, st.grades), [st.account, st.user, st.grades]);
 
@@ -236,7 +239,7 @@ function Root() {
   }
   if (st.phase !== 'ready') return <div className="boot" role="status">{st.phase === 'data' ? 'جاري تحميل بياناتك...' : 'جاري التحميل...'}</div>;
   return (
-    <AuthCtx.Provider value={{ user: st.user, account: st.account, grades: st.grades, can, logout }}>
+    <AuthCtx.Provider value={{ user: st.user, account: st.account, grades: st.grades, setGrades, can, logout }}>
       <App key={st.user.uid} />
     </AuthCtx.Provider>
   );

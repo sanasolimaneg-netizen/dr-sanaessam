@@ -19,9 +19,30 @@ export function Home() {
     const st = libStats(m);
     return { has: m.length > 0, pages: st.pages, legacy: st.legacy, q: st.q };
   };
-  const { can, account, grades } = useContext(AuthCtx);
-  const myGrade = !can.owner && account && account.gradeId ? (grades || []).find(g => g.id === account.gradeId) : null;
-  const subs = [...SUBJECTS, ...(stat('none').has ? [NOSUBJ] : [])].filter(s => can.subject(s.key));
+  const { can, grades } = useContext(AuthCtx);
+  /* كل صف وتحته مواده (اللي المستخدم مسموحله بيها). المواد اللي مش تابعة لصف بتتجمّع في آخر القايمة */
+  const used = new Set();
+  const groups = [];
+  (grades || []).forEach(g => {
+    const items = (g.subjects || []).map(k => SUBJECTS.find(x => x.key === k)).filter(x => x && can.subject(x.key));
+    items.forEach(x => used.add(x.key));
+    if (items.length) groups.push({ id: g.id, title: g.name, items });
+  });
+  const rest = [...SUBJECTS, ...(stat('none').has ? [NOSUBJ] : [])].filter(x => !used.has(x.key) && can.subject(x.key));
+  if (rest.length) groups.push({ id: 'rest', title: groups.length ? 'مواد من غير صف' : null, items: rest });
+  const card = s => {
+    const st = stat(s.key);
+    return (
+      <a key={s.key} className="subject-card" href={'#/subject/' + s.key} style={{ '--accent': s.accent }}>
+        <span className="badge"><SubjectIcon meta={s} size={28} /></span>
+        <span className="sc-body">
+          <b>{s.label}</b>
+          <span className="sc-meta">{st.has ? `${[st.pages ? st.pages + ' صفحة' : '', st.legacy ? st.legacy + ' ملف بدون صفحات' : ''].filter(Boolean).join(' · ')} · ${st.q} سؤال` : 'لسه مفيش ملفات'}</span>
+        </span>
+        <Icon name="back" size={20} className="sc-arrow" />
+      </a>
+    );
+  };
   return (
     <main className="container home">
       <section className="hero">
@@ -34,22 +55,13 @@ export function Home() {
         </ul>
       </section>
 
-      <h2 className="section-title">اختار المادة{myGrade && <span className="count">{myGrade.name}</span>}</h2>
-      <div className="subjects">
-        {subs.map(s => {
-          const st = stat(s.key);
-          return (
-            <a key={s.key} className="subject-card" href={'#/subject/' + s.key} style={{ '--accent': s.accent }}>
-              <span className="badge"><SubjectIcon meta={s} size={28} /></span>
-              <span className="sc-body">
-                <b>{s.label}</b>
-                <span className="sc-meta">{st.has ? `${[st.pages ? st.pages + ' صفحة' : '', st.legacy ? st.legacy + ' ملف بدون صفحات' : ''].filter(Boolean).join(' · ')} · ${st.q} سؤال` : 'لسه مفيش ملفات'}</span>
-              </span>
-              <Icon name="back" size={20} className="sc-arrow" />
-            </a>
-          );
-        })}
-      </div>
+      {groups.length === 0 && <><h2 className="section-title">اختار المادة</h2><p className="muted">لسه مفيش مواد متاحة لحسابك. كلّم المالك.</p></>}
+      {groups.map(g => (
+        <section key={g.id}>
+          <h2 className="section-title">{g.title || 'اختار المادة'}</h2>
+          <div className="subjects">{g.items.map(card)}</div>
+        </section>
+      ))}
 
       <h2 className="section-title">{can.owner ? 'المتابعة والإدارة' : 'المتابعة'}</h2>
       <div className="subjects tools">

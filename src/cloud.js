@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore';
 import { firebaseConfig, OWNER_UID } from './firebase-config.js';
 import { createSync } from './sync.js';
-import { attachBackend, detachBackend, uid as newId } from './store.js';
+import { attachBackend, detachBackend, uid as newId, defaultSubjects, builtinIcon } from './store.js';
 import { toEmail, normId } from './accounts.js';
 
 const app = initializeApp(firebaseConfig);
@@ -144,20 +144,39 @@ export async function getUserView(uid) {
   const [rs, ex] = await Promise.all([adapter.listResults(uid), adapter.listEntities(uid, 'exams')]);
   return { results: Object.fromEntries(rs.map(r => [r.id, r.data])), exams: ex.map(x => x.e) };
 }
-/* ---------- المواد الإضافية (subjects/{key}): {label, accent, createdAt} ----------
-   المواد الأساسية الخمس في الكود، وأي مادة تانية المالك بيضيفها بتتخزن هنا وتتقرا لكل مستخدم مفعّل. */
+/* ---------- المواد (subjects/{key}): {label, accent, createdAt} ----------
+   كل مادة بتتحدد لصف في grades/{id}.subjects. أي مستخدم مفعّل يقرا المواد، والمالك بس هو اللي يكتب. */
+const subjMeta = (key, d) => ({ key, ...d, icon: builtinIcon(key) || 'letter' });
 export async function listSubjects() {
   const s = await getDocs(collection(db, 'subjects'));
-  return s.docs.map(d => ({ key: d.id, ...d.data(), icon: 'letter', custom: true })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  return s.docs.map(d => subjMeta(d.id, d.data())).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+/* أول مرة (للمالك): المواد الخمس الافتراضية تتحط في Firestore، وتتعمل «الصف الثالث الثانوي» وتحتها المواد دي */
+export async function seedDefaults() {
+  const [s, g] = await Promise.all([getDocs(collection(db, 'subjects')), getDocs(collection(db, 'grades'))]);
+  if (!s.empty) return false;
+  const now = Date.now();
+  const subs = defaultSubjects();
+  const b = writeBatch(db);
+  subs.forEach((x, i) => b.set(doc(db, 'subjects', x.key), { label: x.label, accent: x.accent, createdAt: now + i }));
+  if (g.empty) b.set(doc(db, 'grades', 'g3sec'), { name: 'الصف الثالث الثانوي', subjects: subs.map(x => x.key), createdAt: now });
+  await b.commit();
+  return true;
 }
 export async function saveSubject({ key, label, accent }) {
   const data = { label: label.trim(), accent: accent || '#0d9488' };
-  if (key) { await updateDoc(doc(db, 'subjects', key), data); return { key, ...data, icon: 'letter', custom: true }; }
+  if (key) { await updateDoc(doc(db, 'subjects', key), data); return subjMeta(key, data); }
   const k = 's' + newId();
   await setDoc(doc(db, 'subjects', k), { ...data, createdAt: Date.now() });
-  return { key: k, ...data, icon: 'letter', custom: true };
+  return subjMeta(k, data);
 }
-/* حذف مادة: بتتشال من الصفوف ومن صلاحيات المستخدمين. الملفات اللي اتضافت عليها بتظهر تحت «ملفات قديمة بدون مادة» */
+/* إضافة مادة جديدة تحت صف */
+export async function addGradeSubject(grade, { label, accent }) {
+  const m = await saveSubject({ label, accent });
+  await saveGrade({ id: grade.id, name: grade.name, subjects: [...(grade.subjects || []), m.key] });
+  return m;
+}
+/* حذف مادة: بتتشال من الصفوف ومن صلاحيات المستخدمين. الملفات اللي اتضافت عليها بتظهر للمالك تحت «ملفات قديمة بدون مادة» */
 export async function deleteSubject(key) {
   const b = writeBatch(db);
   (await getDocs(query(collection(db, 'grades'), where('subjects', 'array-contains', key)))).docs.forEach(d => b.update(d.ref, { subjects: arrayRemove(key) }));
@@ -166,8 +185,7 @@ export async function deleteSubject(key) {
   await b.commit();
 }
 
-/* ---------- الصفوف الدراسية (grades/{id}): {name, subjects:[مفاتيح المواد], createdAt} ----------
-   أي مستخدم مفعّل يقرا الصفوف (عشان تظهر له مواد صفّه)، والمالك بس هو اللي يضيف ويعدّل ويحذف. */
+/* ---------- الصفوف الدراسية (grades/{id}): {name, subjects:[مفاتيح المواد], createdAt} ---------- */
 export async function listGrades() {
   const s = await getDocs(collection(db, 'grades'));
   return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -175,26 +193,30 @@ export async function listGrades() {
 /* حفظ صف (جديد لو من غير id). المستخدمين اللي في الصف ده بيتحدّث كمان نسخة مواده المحفوظة في صلاحياتهم */
 export async function saveGrade({ id, name, subjects }) {
   const gid = id || newId();
-  const data = { name: name.trim(), subjects };
+  const data = { name: name.trim(), subjects: subjects || [] };
   if (id) await updateDoc(doc(db, 'grades', gid), data);
   else await setDoc(doc(db, 'grades', gid), { ...data, createdAt: Date.now() });
   if (id) {
     const snap = await getDocs(query(collection(db, 'accounts'), where('gradeId', '==', gid)));
     if (!snap.empty) {
       const b = writeBatch(db);
-      snap.docs.forEach(d => b.update(d.ref, { 'perms.subjects': subjects }));
+      snap.docs.forEach(d => b.update(d.ref, { 'perms.subjects': data.subjects }));
       await b.commit();
     }
   }
   return { id: gid, ...data };
 }
-/* حذف صف: المستخدمين اللي فيه بيفضلوا بمواده الحالية من غير صف (والمالك يقدر يعدّلها بعدين) */
+/* حذف صف: مستخدميه بيبقوا من غير صف، ومواده (اللي مش في صف تاني) بتتحذف معاه */
 export async function deleteGrade(id) {
+  const grades = await listGrades();
+  const g = grades.find(x => x.id === id);
+  const others = new Set(grades.filter(x => x.id !== id).flatMap(x => x.subjects || []));
   const snap = await getDocs(query(collection(db, 'accounts'), where('gradeId', '==', id)));
   const b = writeBatch(db);
   snap.docs.forEach(d => b.update(d.ref, { gradeId: null }));
   b.delete(doc(db, 'grades', id));
   await b.commit();
+  for (const k of ((g && g.subjects) || []).filter(k => !others.has(k))) await deleteSubject(k);
 }
 export const updateAccount = (uid, patch) => updateDoc(doc(db, 'accounts', uid), patch);
 
