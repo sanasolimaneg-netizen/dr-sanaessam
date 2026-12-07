@@ -1370,6 +1370,7 @@ function ExamsList({ exams, onStart, onStartWrong, onRename, onDelete, goCreate 
         );
       })}
       {review && <ReviewWrong ex={review.ex} h={review.h} n={review.n} onClose={() => setReview(null)} />}
+      {ansEx && <AnswersModal ex={ansEx} onClose={() => setAnsEx(null)} />}
       {renaming && (
         <Modal title="تغيير اسم الامتحان" onClose={() => setRenaming(null)}
           footer={<>
