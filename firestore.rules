@@ -29,6 +29,12 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
+    // أشكال الأسئلة (SVG/PNG مجمّعة في مستندات): أي مستخدم مفعّل يقراها، والمالك بس يكتب
+    match /figures/{id} {
+      allow read: if isOwner() || isActive();
+      allow write: if isOwner();
+    }
+
     // الصفوف الدراسية ومواد كل صف: أي مستخدم مفعّل يقراها (عشان تظهر له مواد صفّه)، والمالك بس يضيف ويعدّل ويحذف
     match /grades/{id} {
       allow read: if isOwner() || isActive();

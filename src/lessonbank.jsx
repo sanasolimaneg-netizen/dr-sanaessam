@@ -1,0 +1,230 @@
+import React, { useMemo, useState } from 'react';
+import { Icon, Modal, cx } from './ui.jsx';
+import { useSession } from './store.js';
+import { parseBank, readFigureFiles } from './bankjson.js';
+import { useFigs, uploadFigures } from './figs.js';
+import { mergeLessonBank, removeLesson, lessonRows, planLessonCounts, planLessonExam } from './lbank.js';
+
+const sortKey = k => String(k).split(/[^0-9]+/).filter(Boolean).map(Number);
+const cmpKey = (a, b) => {
+  const x = sortKey(a.key); const y = sortKey(b.key);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
+  return String(a.key).localeCompare(String(b.key));
+};
+const readJson = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsText(f); });
+
+/* ---------- استيراد بنك دروس (للمالك) ---------- */
+function ImportBank({ subject, lib, commit, notify }) {
+  const { map: have } = useFigs();
+  const [reset, setReset] = useState(0);
+  const [bank, setBank] = useState(null); /* {name, parsed} */
+  const [figs, setFigs] = useState(null); /* {figs, skipped} */
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const pickJson = async e => {
+    const f = e.target.files && e.target.files[0];
+    setErr('');
+    if (!f) { setBank(null); return; }
+    try { setBank({ name: f.name, parsed: parseBank(await readJson(f)) }); } catch { setBank({ name: f.name, parsed: { error: 'مقدرتش أقرا الملف.' } }); }
+  };
+  const pickFigs = async e => {
+    setErr('');
+    const files = e.target.files;
+    if (!files || !files.length) return;
+    try {
+      const r = await readFigureFiles(files);
+      setFigs(p => ({ figs: { ...(p ? p.figs : {}), ...r.figs }, skipped: r.skipped }));
+    } catch { setErr('مقدرتش أقرا ملفات الأشكال.'); }
+  };
+
+  const p = bank && bank.parsed;
+  const ok = p && !p.error;
+  const stats = useMemo(() => {
+    if (!ok) return null;
+    const mcq = p.qs.filter(q => q.type === 'mcq').length;
+    const withFig = p.qs.filter(q => q.fig || (q.optFigs && q.optFigs.some(Boolean))).length;
+    const mine = figs ? figs.figs : {};
+    const missing = p.figIds.filter(id => !(id in mine) && !(id in have));
+    const extra = Object.keys(mine).filter(id => !p.figIds.includes(id)).length;
+    return { mcq, essay: p.qs.length - mcq, withFig, missing, extra, nFigs: Object.keys(mine).length };
+  }, [ok, p, figs, have]);
+
+  const run = async () => {
+    if (!ok || busy) return;
+    setBusy(true); setErr('');
+    try {
+      let upN = 0;
+      if (figs && Object.keys(figs.figs).length) { await uploadFigures(figs.figs); upN = Object.keys(figs.figs).length; }
+      const m = mergeLessonBank(lib, subject, p);
+      if (!commit(m.lib)) { setBusy(false); return; }
+      notify(`تم الاستيراد: ${m.added} سؤال جديد${m.updated ? ` و${m.updated} اتحدّث` : ''}${upN ? ` · ${upN} شكل اترفع` : ''}`);
+      setBank(null); setFigs(null); setReset(r => r + 1);
+    } catch (e) {
+      setErr((e && e.message) || 'حصلت مشكلة في الرفع، جرّب تاني.');
+    }
+    setBusy(false);
+  };
+
+  return (
+    <section className="card lb-import">
+      <h2 className="lb-h">استيراد بنك دروس</h2>
+      <p className="muted small">ارفع ملف الأسئلة (JSON) وفولدر الأشكال اللي اتسلّموا مع الدفعة. الأسئلة بتتحفظ بالدرس مش بالصفحة، والأشكال بتتخزن على Firebase وبتظهر لكل المستخدمين جوه الأسئلة. لو الدفعة اتستوردت قبل كده، الأسئلة بنفس الأرقام بتتحدّث ومابتتكررش.</p>
+      <div className="grid2" key={reset}>
+        <div className="field">
+          <label htmlFor="lbJson">ملف الأسئلة</label>
+          <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> اختيار ملف JSON
+            <input id="lbJson" type="file" accept=".json,application/json" onChange={pickJson} />
+          </label>
+          {bank && <span className="muted small">{bank.name}</span>}
+        </div>
+        <div className="field">
+          <label htmlFor="lbFigs">فولدر الأشكال</label>
+          <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> اختيار فولدر الأشكال
+            <input id="lbFigs" type="file" webkitdirectory="" directory="" multiple onChange={pickFigs} />
+          </label>
+          <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> أو اختيار ملفات أشكال (svg / png)
+            <input type="file" accept=".svg,.png,image/svg+xml,image/png" multiple onChange={pickFigs} />
+          </label>
+          {figs && <span className="muted small">{Object.keys(figs.figs).length} شكل جاهز للرفع{figs.skipped ? ` · ${figs.skipped} ملف تاني اتجاهل` : ''}</span>}
+        </div>
+      </div>
+
+      {p && p.error && <div className="diag err" role="status"><p>{p.error}</p></div>}
+      {ok && (
+        <div className={cx('diag', stats.missing.length || p.problems.length ? 'warn' : 'ok')} role="status">
+          <div className="chips">
+            <span className="chip"><b>{p.qs.length}</b> سؤال</span>
+            <span className="chip"><b>{stats.mcq}</b> اختياري</span>
+            <span className="chip"><b>{stats.essay}</b> مقالي</span>
+            <span className="chip"><b>{p.lessons.length}</b> درس</span>
+            <span className="chip"><b>{stats.withFig}</b> سؤال بشكل</span>
+          </div>
+          {stats.missing.length > 0 && <p>ناقص {stats.missing.length} شكل مش في الفولدر ولا مرفوع قبل كده ({stats.missing.slice(0, 6).join('، ')}{stats.missing.length > 6 ? '…' : ''}). الأسئلة دي هتظهر من غير شكل لحد ما ترفعيه.</p>}
+          {stats.extra > 0 && <p>{stats.extra} شكل في الفولدر مفيش سؤال في الملف بيشاور عليه، وهيترفع برضه.</p>}
+          {p.problems.length > 0 && <p>{p.problems.length} سؤال مش هيتستورد: {p.problems.slice(0, 4).join(' · ')}{p.problems.length > 4 ? '…' : ''}</p>}
+          {!stats.missing.length && !p.problems.length && <p>كل حاجة جاهزة للاستيراد.</p>}
+        </div>
+      )}
+      {err && <div className="diag err" role="alert"><p>{err}</p></div>}
+      <div className="save-row">
+        <button className="btn primary lg" onClick={run} disabled={!ok || busy}>
+          <Icon name="check" size={18} /> {busy ? 'بيتم الاستيراد…' : 'استيراد'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- الدروس وإنشاء امتحان بالدروس ---------- */
+const DEF = { keys: [], perMcq: 5, perEssay: 1, figs: 'all', shuffle: true, shuffleOpts: true };
+
+function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCreate, defaultName }) {
+  const [o0, setO] = useSession('lb_' + subject, DEF);
+  const o = { ...DEF, ...o0 };
+  const rows = useMemo(() => lessonRows(bank).sort(cmpKey), [bank]);
+  const [name, setName] = useState('');
+  const [del, setDel] = useState(null);
+  const keys = o.keys.filter(k => rows.some(r => r.key === k));
+  const use = { ...o, keys };
+  const plan = planLessonCounts(bank, use);
+  const total = plan.mcq + plan.essay;
+  const toggle = k => setO({ ...o, keys: keys.includes(k) ? keys.filter(x => x !== k) : [...keys, k] });
+  const allOn = rows.length > 0 && keys.length === rows.length;
+  const num = (v, k) => setO({ ...o, [k]: v === '' ? '' : Math.max(0, Math.min(200, +v || 0)) });
+
+  return (
+    <section className="card lb-lessons">
+      <h2 className="lb-h">دروس بنك {meta.label}</h2>
+      {rows.length === 0 ? <p className="muted">مفيش دروس في البنك لسه.</p> : (
+        <>
+          <div className="lb-top">
+            <label className="check" style={{ margin: 0 }}>
+              <input type="checkbox" checked={allOn} onChange={() => setO({ ...o, keys: allOn ? [] : rows.map(r => r.key) })} />
+              <span>كل الدروس</span>
+            </label>
+            <span className="muted small">{keys.length} درس محدد</span>
+          </div>
+          <ul className="plain lb-list">
+            {rows.map(r => (
+              <li key={r.key} className={cx('lb-row', keys.includes(r.key) && 'on')}>
+                <label className="check" style={{ margin: 0, flex: 1 }}>
+                  <input type="checkbox" checked={keys.includes(r.key)} onChange={() => toggle(r.key)} />
+                  <span>
+                    <b>{r.name}</b>
+                    <span className="muted small"> {r.chapter ? '· ' + r.chapter : ''}{r.from ? ` · ص${r.from}${r.to ? '–' + r.to : ''}` : ''}</span>
+                    <span className="lb-counts muted small">{r.mcq} اختياري · {r.essay} مقالي{r.figs ? ` · ${r.figs} بشكل` : ''}</span>
+                  </span>
+                </label>
+                {isOwner && <button className="icon-btn danger" onClick={() => setDel(r)} aria-label={'حذف درس ' + r.name}><Icon name="trash" size={18} /></button>}
+              </li>
+            ))}
+          </ul>
+
+          {canExam && (
+            <fieldset className="fs lb-setup">
+              <legend>إعداد الامتحان</legend>
+              <div className="row lb-nums">
+                <label className="field">من كل درس: اختياري
+                  <input type="number" min="0" inputMode="numeric" value={o.perMcq} onChange={e => num(e.target.value, 'perMcq')} />
+                </label>
+                <label className="field">من كل درس: مقالي
+                  <input type="number" min="0" inputMode="numeric" value={o.perEssay} onChange={e => num(e.target.value, 'perEssay')} />
+                </label>
+                <label className="field">الأسئلة اللي فيها أشكال
+                  <select value={o.figs} onChange={e => setO({ ...o, figs: e.target.value })}>
+                    <option value="all">الكل</option>
+                    <option value="only">اللي بشكل بس</option>
+                    <option value="none">من غير أشكال</option>
+                  </select>
+                </label>
+              </div>
+              <label className="check"><input type="checkbox" checked={o.shuffle} onChange={e => setO({ ...o, shuffle: e.target.checked })} />
+                <span>ترتيب واختيار عشوائي للأسئلة <span className="muted small">(لو العدد أقل من المتاح بيتسحب عشوائي من كل درس)</span></span></label>
+              <label className="check"><input type="checkbox" checked={o.shuffleOpts} onChange={e => setO({ ...o, shuffleOpts: e.target.checked })} />
+                <span>خلط ترتيب الاختيارات <span className="muted small">(لا تفعّله لو فيه اختيارات زي «جميع ما سبق»)</span></span></label>
+              <div className="field" style={{ marginTop: 12 }}>
+                <label htmlFor="lbName">اسم الامتحان <span className="muted small">(اختياري)</span></label>
+                <input id="lbName" type="text" value={name} onChange={e => setName(e.target.value)} placeholder={defaultName} />
+              </div>
+              <div className="diag" role="status">
+                <div className="chips">
+                  <span className="chip"><b>{plan.mcq}</b> اختياري</span>
+                  <span className="chip"><b>{plan.essay}</b> مقالي</span>
+                  <span className="chip"><b>{total}</b> سؤال</span>
+                </div>
+                {!keys.length && <p>حدد درس واحد على الأقل.</p>}
+                {keys.length > 0 && !total && <p>مفيش أسئلة مطابقة للإعدادات دي.</p>}
+              </div>
+              <div className="save-row">
+                <button className="btn primary lg" disabled={!total} onClick={() => { if (onCreate(name, planLessonExam(bank, use))) setName(''); }}>
+                  <Icon name="play" size={18} /> إنشاء امتحان
+                </button>
+              </div>
+            </fieldset>
+          )}
+        </>
+      )}
+      {del && (
+        <Modal title="حذف درس من البنك" onClose={() => setDel(null)}
+          footer={<>
+            <button className="btn ghost" onClick={() => setDel(null)} data-autofocus>إلغاء</button>
+            <button className="btn danger-solid" onClick={() => { commitLib(removeLesson(lib, subject, del.key)); setDel(null); }}>حذف</button>
+          </>}>
+          <p>هيتحذف درس «{del.name}» بكل أسئلته ({del.mcq + del.essay}) من البنك. الامتحانات اللي اتعملت قبل كده مش هتتأثر. الأشكال المرفوعة بتفضل على Firebase.</p>
+        </Modal>
+      )}
+    </section>
+  );
+}
+
+export function LessonBankTab({ subject, meta, lib, bank, commit, notify, isOwner, canExam, onCreate, defaultName }) {
+  return (
+    <div className="lb">
+      {isOwner && <ImportBank subject={subject} lib={lib} commit={commit} notify={notify} />}
+      {(bank && bank.qs.length > 0) || !isOwner
+        ? <Lessons subject={subject} meta={meta} bank={bank} isOwner={isOwner} canExam={canExam} commitLib={commit} lib={lib} onCreate={onCreate} defaultName={defaultName} />
+        : null}
+    </div>
+  );
+}

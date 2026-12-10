@@ -75,6 +75,27 @@ const adapter = {
 
 let current = null;
 let errHandler = () => {};
+/* ---------- الأشكال (figures/*) ----------
+   الأشكال بتتخزن مجمّعة في مستندات (c0000, c0001…) كل واحد تحت ~700KB، ومعاها مستند _meta فيه رقم النسخة.
+   المالك بس يكتب، وأي مستخدم مفعّل يقرا. */
+export async function figuresMeta() {
+  const s = await getDoc(doc(db, 'figures', '_meta'));
+  return s.exists() ? s.data() : null;
+}
+export async function figuresLoadAll() {
+  const snap = await getDocs(collection(db, 'figures'));
+  const map = {};
+  snap.docs.filter(d => d.id !== '_meta').sort((a, b) => (a.id < b.id ? -1 : 1)).forEach(d => Object.assign(map, d.data().items || {}));
+  return map;
+}
+export async function figuresWriteAll(chunks, oldN, meta) {
+  const b = writeBatch(db);
+  chunks.forEach((items, k) => b.set(doc(db, 'figures', 'c' + pad(k)), { items }));
+  for (let k = chunks.length; k < oldN; k++) b.delete(doc(db, 'figures', 'c' + pad(k)));
+  b.set(doc(db, 'figures', '_meta'), meta);
+  await b.commit();
+}
+
 export const onSyncError = fn => { errHandler = fn; };
 
 window.addEventListener('beforeunload', e => {

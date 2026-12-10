@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon, Modal, Breadcrumb, cx } from './ui.jsx';
 import { LET } from './parser.js';
 import { subjectMeta, recordResult, uid } from './store.js';
+import { QFig, OptBody, Why } from './figview.jsx';
 
 const answered = q => (q.type === 'mcq' ? q.user != null : !!(q.user && q.user.trim()));
 const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,13 +22,14 @@ const QCard = React.memo(function QCard({ q, i, onAnswer }) {
         <div className="qtext">{q.q}</div>
         <span className="tag">{q.type === 'mcq' ? 'اختياري' : 'مقالي'}{q.page ? ' · صفحة ' + q.page : ''}</span>
       </div>
+      <QFig q={q} />
       {q.type === 'mcq'
         ? <div className="opts" role="radiogroup" aria-label={'اختيارات سؤال ' + (i + 1)}>
           {q.options.map((o, k) => (
             <label key={k} className={cx('opt', q.user === k && 'sel')}>
               <input type="radio" name={'q' + i} checked={q.user === k} onChange={() => onAnswer(i, k)} />
               <span className="l">{LET[k]}</span>
-              <span className="ot">{o}</span>
+              <span className="ot"><OptBody q={q} k={k} /></span>
             </label>
           ))}
         </div>
@@ -157,15 +159,19 @@ const ReviewCard = React.memo(function ReviewCard({ q, i, onSelf }) {
     return (
       <section className="card qcard">
         {head}
+        <QFig q={q} />
         <div className="opts">
           {q.options.map((o, k) => {
             const right = keyed && k === q.correct;
             const wrong = q.user === k && !ok;
             return (
-              <div key={k} className={cx('opt static', right && 'right', wrong && 'wrong', !right && !wrong && q.user === k && 'sel')}>
-                <span className="l">{LET[k]}</span><span className="ot">{o}</span>
-                <span className="mark">{right ? (q.user === k ? 'إجابتك · صح' : 'الإجابة الصحيحة') : wrong ? 'إجابتك · غلط' : ''}</span>
-              </div>
+              <React.Fragment key={k}>
+                <div className={cx('opt static', right && 'right', wrong && 'wrong', !right && !wrong && q.user === k && 'sel')}>
+                  <span className="l">{LET[k]}</span><span className="ot"><OptBody q={q} k={k} /></span>
+                  <span className="mark">{right ? (q.user === k ? 'إجابتك · صح' : 'الإجابة الصحيحة') : wrong ? 'إجابتك · غلط' : ''}</span>
+                </div>
+                <Why q={q} k={k} />
+              </React.Fragment>
             );
           })}
         </div>
@@ -180,6 +186,7 @@ const ReviewCard = React.memo(function ReviewCard({ q, i, onSelf }) {
   return (
     <section className="card qcard">
       {head}
+      <QFig q={q} />
       <div className="exp mine"><b>إجابتك</b>{q.user && q.user.trim() ? q.user : 'ما كتبتش إجابة'}</div>
       <div className="exp model"><b>الإجابة النموذجية</b>{q.model || 'مفيش إجابة نموذجية مسجلة للسؤال ده'}</div>
       {q.user && q.user.trim()

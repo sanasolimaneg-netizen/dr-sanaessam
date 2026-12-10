@@ -1,6 +1,7 @@
 /* المواد، التخزين (السحابة عبر cloud.js)، ومنطق دمج الملفات وتكوين الامتحان */
 import { useState } from 'react';
 import { hasPages, pageGroups, inLesson } from './pagelogic.js';
+import { shuffleOptions } from './qopts.js';
 
 export { hasPages, pageGroups };
 
@@ -363,12 +364,7 @@ export function planExam(qs, o) {
   }
   const list = [...mcq, ...essay].map(q => ({ ...q, options: q.options.slice(), user: null, self: null }));
   if (o.shuffleOpts) {
-    list.forEach(q => {
-      if (q.type !== 'mcq' || q.correct == null) return;
-      const order = shuffleArr(q.options.map((_, k) => k));
-      q.options = order.map(k => q.options[k]);
-      q.correct = order.indexOf(q.correct);
-    });
+    list.forEach(q => shuffleOptions(q));
   }
   return list;
 }

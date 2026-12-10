@@ -542,3 +542,25 @@ textarea.prompt-area{min-height:340px;font-size:14.5px}
 .icon-btn:disabled{opacity:.35;cursor:default}
 .subj-rows{display:flex;flex-direction:column;gap:8px}
 .subj-rows .row-inline{align-items:center}
+
+/* ---------- أشكال الأسئلة وبنك الدروس ---------- */
+.figbox{display:block;margin:12px auto;padding:10px;background:#fff;color:#111;border:1px solid var(--line);border-radius:var(--radius-sm);max-width:min(100%,560px);text-align:center}
+button.figbox.zoomable{cursor:zoom-in;font:inherit;width:auto}
+.figbox img{display:block;max-width:100%;height:auto;margin:0 auto}
+.figbox.miss{background:var(--surface2);color:var(--muted);font-size:14px;padding:14px;max-width:100%}
+.figbox.ofig{margin:8px 0 0;max-width:280px}
+.opt .ot-t{display:block;margin-bottom:4px}
+.figzoom{background:#fff;padding:12px;border-radius:var(--radius-sm);text-align:center;overflow:auto}
+.figzoom img{max-width:100%;height:auto}
+.why{margin:-2px 12px 6px;padding:8px 12px;font-size:14px;color:var(--bad);background:var(--bad-soft);border-inline-start:3px solid var(--bad);border-radius:8px;overflow-wrap:anywhere}
+.why b{margin-inline-end:4px}
+.lb{display:grid;gap:16px}
+.lb-h{margin:0 0 6px;font-size:19px}
+.lb-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+.lb-list{list-style:none;padding:0;display:grid;gap:8px}
+.lb-row{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;background:var(--surface)}
+.lb-row.on{border-color:var(--brand);background:var(--brand-soft)}
+.lb-row .check span{display:flex;flex-direction:column;gap:2px}
+.lb-nums{align-items:flex-end}
+.lb-nums .field{min-width:150px;flex:1}
+.field select{width:100%;background:var(--surface2);border:1px solid var(--line2);border-radius:var(--radius-sm);padding:10px 12px;min-height:44px}

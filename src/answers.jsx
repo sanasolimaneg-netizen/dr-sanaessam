@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Modal, Icon, cx } from './ui.jsx';
 import { LET } from './parser.js';
+import { QFig, OptBody, Why } from './figview.jsx';
 
 /* ---------- البحث في الأسئلة والإجابات: برقم السؤال أو بنص ---------- */
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -61,15 +62,19 @@ export function AnswersModal({ ex, onClose }) {
               <div className="rv-q"><span className="qn">{n}</span> {q.q}
                 <span className="muted small"> · {q.type === 'mcq' ? 'اختياري' : 'مقالي'}{q.page ? ' · صفحة ' + q.page : ''}</span>
               </div>
+              <QFig q={q} />
               {q.type === 'mcq' ? (
                 <div className="opts">
                   {(q.options || []).map((o, k) => {
                     const right = q.correct != null && k === q.correct;
                     return (
-                      <div key={k} className={cx('opt static', right && 'right')}>
-                        <span className="l">{LET[k]}</span><span className="ot">{o}</span>
-                        <span className="mark">{right ? 'الإجابة الصحيحة' : ''}</span>
-                      </div>
+                      <React.Fragment key={k}>
+                        <div className={cx('opt static', right && 'right')}>
+                          <span className="l">{LET[k]}</span><span className="ot"><OptBody q={q} k={k} /></span>
+                          <span className="mark">{right ? 'الإجابة الصحيحة' : ''}</span>
+                        </div>
+                        <Why q={q} k={k} />
+                      </React.Fragment>
                     );
                   })}
                   {q.correct == null && <div className="muted small">مفيش إجابة صحيحة مسجلة للسؤال ده</div>}

@@ -8,6 +8,9 @@ import {
 import { pageLabel, parsePageSearch, matchPage, inLesson } from './pagelogic.js';
 import * as cloud from './cloud.js';
 import { AnswersModal } from './answers.jsx';
+import { LessonBankTab } from './lessonbank.jsx';
+import { getLBank } from './lbank.js';
+import { QFig, OptBody } from './figview.jsx';
 import { buildPrompt, PTYPES, DEFAULT_PB } from './promptgen.js';
 
 /* =========================================================
@@ -16,9 +19,13 @@ import { buildPrompt, PTYPES, DEFAULT_PB } from './promptgen.js';
 export function Home() {
   const lib = useMemo(() => loadLib(), []);
   const stat = k => {
-    const m = lib.filter(s => subjOf(s) === k);
+    const all = lib.filter(s => subjOf(s) === k);
+    const m = all.filter(s => !s.lbank);
+    const lb = all.filter(s => s.lbank);
     const st = libStats(m);
-    return { has: m.length > 0, pages: st.pages, legacy: st.legacy, q: st.q };
+    const lq = lb.reduce((a, s) => a + s.qs.length, 0);
+    const ll = lb.reduce((a, s) => a + (s.lessons || []).length, 0);
+    return { has: all.length > 0, pages: st.pages, legacy: st.legacy, q: st.q + lq, ll };
   };
   const { can, grades } = useContext(AuthCtx);
   /* كل صف وتحته مواده (اللي المستخدم مسموحله بيها). المواد اللي مش تابعة لصف بتتجمّع في آخر القايمة */
@@ -38,7 +45,7 @@ export function Home() {
         <span className="badge"><SubjectIcon meta={s} size={28} /></span>
         <span className="sc-body">
           <b>{s.label}</b>
-          <span className="sc-meta">{st.has ? `${[st.pages ? st.pages + ' صفحة' : '', st.legacy ? st.legacy + ' ملف بدون صفحات' : ''].filter(Boolean).join(' · ')} · ${st.q} سؤال` : 'لسه مفيش ملفات'}</span>
+          <span className="sc-meta">{st.has ? `${[st.pages ? st.pages + ' صفحة' : '', st.ll ? st.ll + ' درس في البنك' : '', st.legacy ? st.legacy + ' ملف بدون صفحات' : ''].filter(Boolean).join(' · ')} · ${st.q} سؤال` : 'لسه مفيش ملفات'}</span>
         </span>
         <Icon name="back" size={20} className="sc-arrow" />
       </a>
@@ -106,7 +113,8 @@ export function SubjectPage({ subject, startExam }) {
   const meta = subjectMeta(subject);
   const notify = useToast();
   const [lib, setLib] = useState(() => loadLib());
-  const mine = useMemo(() => lib.filter(s => subjOf(s) === subject), [lib, subject]);
+  const mine = useMemo(() => lib.filter(s => subjOf(s) === subject && !s.lbank), [lib, subject]);
+  const lbank = useMemo(() => getLBank(lib, subject), [lib, subject]);
   const [selIds, setSelIds] = useSession('sel_' + subject, []);
   const [optsRaw, setOpts] = useSession('opts_' + subject, DEFAULT_OPTS);
   /* عدد الأسئلة بيتحدد من فهرس الصفحات بس، فمفيش عدد عام لكل صفحة */
@@ -153,6 +161,20 @@ export function SubjectPage({ subject, startExam }) {
     notify(`تم إنشاء «${name}»`);
     return true;
   };
+  /* امتحان من بنك الدروس: بيتحفظ زي أي امتحان وبيظهر في تبويب «الامتحانات» */
+  const createFromBank = (nameIn, planned) => {
+    if (!planned.length) return false;
+    const name = String(nameIn || '').trim() || defaultName;
+    const ex = {
+      id: uid(), subject, name, created: Date.now(), qs: planned,
+      mcq: planned.filter(q => q.type === 'mcq').length, essay: planned.filter(q => q.type === 'essay').length,
+      attempts: 0, last: null, best: 0, comp: false,
+    };
+    if (!commitExams([...allExams, ex])) return false;
+    setTab('exams');
+    notify(`تم إنشاء «${name}»`);
+    return true;
+  };
   const startSaved = ex => startExam(ex.qs.map(q => ({ ...q, options: q.options.slice(), user: null, self: null })), ex.name, subject, ex.id);
   /* امتحان من الأخطاء الباقية (أخطاء آخر محاولة): نتيجته بتتسجل وبتحدّث العدد المتبقي */
   const startWrong = ex => {
@@ -167,12 +189,14 @@ export function SubjectPage({ subject, startExam }) {
   const TABS = [
     { k: 'add', t: 'إضافة ملف', icon: 'plus' },
     { k: 'library', t: 'الدروس', icon: 'list', n: stats.pages + stats.legacy },
+    { k: 'bank', t: 'بنك الدروس', icon: 'layers', n: lbank ? (lbank.lessons || []).length : null },
     { k: 'exam', t: 'إنشاء امتحان', icon: 'play', n: picked.length || null },
     { k: 'exams', t: 'الامتحانات', icon: 'exams', n: exams.length },
     { k: 'results', t: 'نتائجي', icon: 'results' },
   ];
   /* المستخدم بيشوف الصفحات المسموحله بس (المالك بيحدد ده) */
-  const allowed = TABS.filter(t => can.tab(t.k));
+  const canBank = can.owner || (can.tab('exam') && !!lbank && lbank.qs.length > 0);
+  const allowed = TABS.filter(t => (t.k === 'bank' ? canBank : can.tab(t.k)));
   const tab = allowed.some(t => t.k === tab0) ? tab0 : (allowed[0] && allowed[0].k) || '';
   const onTabKey = e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -189,7 +213,7 @@ export function SubjectPage({ subject, startExam }) {
         <span className="badge lg"><SubjectIcon meta={meta} size={34} /></span>
         <div>
           <h1>{meta.label}</h1>
-          <p className="muted">{mine.length ? `${[stats.pages ? stats.pages + ' صفحة' : '', stats.lessons ? stats.lessons + ' درس' : '', stats.legacy ? stats.legacy + ' ملف بدون صفحات' : ''].filter(Boolean).join(' · ')} · ${stats.q} سؤال` : 'لسه مفيش دروس في المادة دي'}</p>
+          <p className="muted">{mine.length || (lbank && lbank.qs.length) ? `${[stats.pages ? stats.pages + ' صفحة' : '', stats.lessons ? stats.lessons + ' درس' : '', lbank && lbank.lessons && lbank.lessons.length ? lbank.lessons.length + ' درس في البنك' : '', stats.legacy ? stats.legacy + ' ملف بدون صفحات' : ''].filter(Boolean).join(' · ')} · ${stats.q + (lbank ? lbank.qs.length : 0)} سؤال` : 'لسه مفيش دروس في المادة دي'}</p>
         </div>
       </header>
 
@@ -218,6 +242,10 @@ export function SubjectPage({ subject, startExam }) {
         <Library meta={meta} subject={subject} lib={lib} mine={mine} selIds={selIds} setSelIds={setSelIds} setOpts={setOpts}
  
           commit={commit} goExam={() => setTab('exam')} goAdd={() => setTab('add')} />
+      </div>}
+      {canBank && <div className="tabpanel" id="panel-bank" role="tabpanel" aria-labelledby="tab-bank" hidden={tab !== 'bank'}>
+        <LessonBankTab subject={subject} meta={meta} lib={lib} bank={lbank} commit={commit} notify={notify}
+          isOwner={can.owner} canExam={can.tab('exam')} onCreate={createFromBank} defaultName={`امتحان ${meta.label} ${exams.length + 1}`} />
       </div>}
       {can.tab('exam') && <div className="tabpanel" id="panel-exam" role="tabpanel" aria-labelledby="tab-exam" hidden={tab !== 'exam'}>
         <Setup sel={sel} isAll={!picked.length} qs={qs} opts={opts} setOpts={setOpts} plan={plan} total={total}
@@ -1545,8 +1573,10 @@ function ReviewWrong({ ex, h, n, onClose }) {
           {items.map(({ q, u, i }) => (
             <li key={i} className="rv-item">
               <div className="rv-q">{q.q}{q.page ? <span className="muted small"> · صفحة {q.page}</span> : null}</div>
-              <div className="rv-a bad">إجابتك: {u == null ? 'ما جاوبتش' : `${LET[u]}) ${q.options[u]}`}</div>
-              <div className="rv-a ok">الإجابة الصحيحة: {LET[q.correct]}) {q.options[q.correct]}</div>
+              <QFig q={q} />
+              <div className="rv-a bad">إجابتك: {u == null ? 'ما جاوبتش' : <>{LET[u]}) <OptBody q={q} k={u} /></>}</div>
+              <div className="rv-a ok">الإجابة الصحيحة: {LET[q.correct]}) <OptBody q={q} k={q.correct} /></div>
+              {q.why && u != null && u !== q.correct && q.why[u] && <div className="muted small rv-exp">ليه غلط: {q.why[u]}</div>}
               {q.exp && <div className="muted small rv-exp">الشرح: {q.exp}</div>}
             </li>
           ))}
