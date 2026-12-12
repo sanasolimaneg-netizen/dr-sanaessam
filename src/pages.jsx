@@ -8,6 +8,7 @@ import {
 import { pageLabel, parsePageSearch, matchPage, inLesson } from './pagelogic.js';
 import * as cloud from './cloud.js';
 import { AnswersModal } from './answers.jsx';
+import { ExportModal } from './print.jsx';
 import { LessonBankTab } from './lessonbank.jsx';
 import { getLBank } from './lbank.js';
 import { QFig, OptBody } from './figview.jsx';
@@ -1460,6 +1461,7 @@ function ExamsList({ exams: allList, kind, setKind, onStart, onStartWrong, onRen
   const canMake = can.owner || can.tab('exam');
   const canAnswers = can.owner || can.tab('answers');
   const [ansEx, setAnsEx] = useState(null);
+  const [printEx, setPrintEx] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const [nm, setNm] = useState('');
   const [del, setDel] = useState(null);
@@ -1553,6 +1555,7 @@ function ExamsList({ exams: allList, kind, setKind, onStart, onStartWrong, onRen
                 <Icon name="shuffle" size={16} /> الأخطاء فقط <span className="count">{left}</span>
               </button>
             )}
+            <button className="btn" onClick={() => setPrintEx(ex)} title="طباعة الامتحان وورقة الإجابة / حفظ PDF"><Icon name="print" size={16} /> طباعة / PDF</button>
             {canAnswers && <button className="btn" onClick={() => setAnsEx(ex)} title="عرض الأسئلة والإجابات"><Icon name="list" size={16} /> الإجابات</button>}
             {!ex._sh && <button className="icon-btn" aria-label={'تغيير اسم ' + ex.name} title="تغيير الاسم" onClick={() => { setRenaming(ex); setNm(ex.name); }}><Icon name="edit" size={18} /></button>}
             {!ex._sh && <button className="icon-btn danger" aria-label={'حذف ' + ex.name} title="حذف" onClick={() => setDel(ex)}><Icon name="trash" size={18} /></button>}
@@ -1561,6 +1564,7 @@ function ExamsList({ exams: allList, kind, setKind, onStart, onStartWrong, onRen
         );
       })}
       {review && <ReviewWrong ex={review.ex} h={review.h} n={review.n} onClose={() => setReview(null)} />}
+      {printEx && <ExportModal name={printEx.name} subjectKey={printEx.subject} qs={printEx.qs} onClose={() => setPrintEx(null)} />}
       {ansEx && <AnswersModal ex={ansEx} onClose={() => setAnsEx(null)} />}
       {renaming && (
         <Modal title="تغيير اسم الامتحان" onClose={() => setRenaming(null)}

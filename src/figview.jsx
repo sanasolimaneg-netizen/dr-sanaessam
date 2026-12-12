@@ -3,7 +3,7 @@ import { Modal, cx } from './ui.jsx';
 import { useFigs, figSrc } from './figs.js';
 
 /* شكل سؤال أو اختيار. شكل السؤال بيتكبّر بالضغط عليه، وشكل الاختيار بيفضل جزء من الاختيار نفسه (الضغط عليه بيختاره) */
-function FigImg({ id, className, zoomable }) {
+function FigImg({ id, className, zoomable, print }) {
   const { map, status } = useFigs();
   const [zoom, setZoom] = useState(false);
   const c = map[id];
@@ -12,8 +12,8 @@ function FigImg({ id, className, zoomable }) {
     return <div className={cx('figbox', 'miss', className)} role="status">{msg}</div>;
   }
   const src = figSrc(c);
-  const img = <img src={src} alt="شكل السؤال" loading="lazy" />;
-  if (!zoomable) return <div className={cx('figbox', className)}>{img}</div>;
+  const img = <img src={src} alt="شكل السؤال" loading={print ? 'eager' : 'lazy'} />;
+  if (!zoomable || print) return <div className={cx('figbox', className)}>{img}</div>;
   return (
     <>
       <button type="button" className={cx('figbox', 'zoomable', className)} onClick={() => setZoom(true)} aria-label="كبّر الشكل">{img}</button>
@@ -26,14 +26,14 @@ function FigImg({ id, className, zoomable }) {
   );
 }
 
-export const QFig = ({ q }) => (q && q.fig ? <FigImg id={q.fig} className="qfig" zoomable /> : null);
+export const QFig = ({ q, print }) => (q && q.fig ? <FigImg id={q.fig} className="qfig" zoomable print={print} /> : null);
 
 /* نص الاختيار + شكله لو ليه شكل */
-export function OptBody({ q, k }) {
+export function OptBody({ q, k, print }) {
   const f = q.optFigs && q.optFigs[k];
   const t = q.options[k];
   if (!f) return t;
-  return <>{t ? <span className="ot-t">{t}</span> : null}<FigImg id={f} className="ofig" /></>;
+  return <>{t ? <span className="ot-t">{t}</span> : null}<FigImg id={f} className="ofig" print={print} /></>;
 }
 
 /* سبب غلط الاختيار (بيظهر في المراجعة بس، ولاختيارات الغلط بس) */

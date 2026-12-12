@@ -570,3 +570,91 @@ button.figbox.zoomable{cursor:zoom-in;font:inherit;width:auto}
 .grade-pick .field select{font-weight:700}
 .ex-tabs{margin-top:0}
 .ex-tabs .tab{display:inline-flex;gap:6px;align-items:center}
+
+/* ---------- ورقة الامتحان (على الشاشة وفي الطباعة) ---------- */
+.paper,.pd{--ink:#111827;--ink2:#1f2937;--muted:#4b5563;--line:#9ca3af;--line2:#6b7280;--surface:#fff;--surface2:#f3f4f6;color:#111827}
+.paper{background:#fff;border:1px solid #d1d5db;border-radius:6px;box-shadow:0 2px 4px rgba(0,0,0,.08),0 28px 50px -26px rgba(0,0,0,.4);padding:26px clamp(14px,4vw,46px) 34px;font-size:17.5px;line-height:1.95;color-scheme:light}
+.ph{margin-bottom:6px}
+.ph-bar{border:1.5px solid #111;border-radius:6px;padding:3px 14px;font-weight:700;text-align:center;font-size:14.5px;background:#f3f4f6}
+.ph-title{margin:16px 0 4px;text-align:center;font-size:26px;font-weight:800;line-height:1.5;overflow-wrap:anywhere}
+.ph-meta{display:flex;flex-wrap:wrap;justify-content:center;gap:0 28px;font-size:16px}
+.ph-meta b{margin-inline-end:6px}
+.ph-fill{display:flex;gap:28px;margin:12px 0 0;font-weight:700}
+.ph-fill span{flex:1;display:flex;gap:8px;align-items:flex-end;white-space:nowrap}
+.ph-fill i{flex:1;border-bottom:1.2px solid #111;height:1.5em}
+.ph-rule{border:0;border-top:2px solid #111;margin:12px 0 14px}
+.pq-sec{display:inline-block;border:1.5px solid #111;border-radius:4px;padding:0 14px;margin:10px 0 10px;background:#f3f4f6;font-size:.95em}
+.pq-sec b{font-weight:800}
+.pq{margin:0 0 16px;break-inside:avoid;page-break-inside:avoid}
+.pq-row{display:flex;gap:6px;align-items:flex-start}
+.pq-n{flex:none;font-weight:800;min-width:2.3em}
+.pq-body{flex:1;min-width:0}
+.pq-t{font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:right}
+.pq-opts{display:grid;grid-template-columns:minmax(0,1fr);gap:2px 26px;margin-top:6px}
+.pq-opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pq-opt{position:relative;display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:1px 4px;border-radius:8px}
+.pq-opt input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.pq-l{flex:none;width:1.75em;height:1.75em;border:1.5px solid #111;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.82em;line-height:1;margin-top:.28em;background:#fff;transition:background .12s}
+.pq-ot{flex:1;min-width:0;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:right}
+.pq-ot .ot-t{display:block;margin-bottom:4px}
+.paper .pq-opt:hover .pq-l{background:#e5e7eb}
+.paper .pq-opt.sel{background:#eef2f7}
+.pq-opt.sel .pq-l{background:#111;color:#fff}
+.pq-opt:focus-within .pq-l{outline:3px solid var(--brand);outline-offset:2px}
+.paper textarea.pq-essay{width:100%;min-height:128px;margin-top:6px;border:0;border-radius:0;padding:0 4px;resize:vertical;color:#111;line-height:32px;box-shadow:none;background:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,#9ca3af 31px,#9ca3af 32px)}
+.pq-lines{height:34mm;margin-top:2mm;background:repeating-linear-gradient(to bottom,transparent 0,transparent 7.6mm,#555 7.6mm,#555 8mm)}
+.paper .figbox{border-color:#d1d5db}
+.exp-opts{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.exam-main .row.end{margin-top:6px}
+
+/* ---------- ورقة الإجابة (بابل شيت) ---------- */
+.bs{display:flex;flex-direction:column;gap:5mm;height:279mm;font-size:9.5pt;line-height:1.5;color:#000;page:sheet}
+.bs.brk{break-before:page;page-break-before:always}
+.bs-head{display:flex;gap:5mm}
+.bs-info{flex:1.25;border:.4mm solid #000;display:flex;flex-direction:column}
+.bs-title{padding:1.5mm 3mm;font-weight:800;font-size:10.5pt;border-bottom:.4mm solid #000;text-align:center}
+.bs-line{display:flex;align-items:flex-end;gap:3mm;height:8.4mm;padding:0 3mm 1mm;border-bottom:.3mm solid #000}
+.bs-line b{flex:none;font-weight:800}
+.bs-line span{flex:1;border-bottom:.25mm dotted #000;height:5mm;padding-inline:1mm;font-weight:700}
+.bs-line span.fill{border-bottom:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.bs-line span.bs-model{display:flex;gap:3mm;border-bottom:0;height:auto;justify-content:flex-start;align-items:center}
+.bs-note{padding:1.5mm 3mm;border-bottom:.3mm solid #000;font-size:9pt}
+.bs-note .bb{vertical-align:middle;margin-inline:1mm}
+.bs-sign{display:flex;flex:1;min-height:20mm}
+.bs-sign>div{flex:1;border-inline-start:.3mm solid #000;padding:1mm 2mm;font-size:8.5pt;font-weight:700;text-align:center}
+.bs-sign>div:first-child{border-inline-start:0}
+.bs-seat{flex:1;border:.4mm solid #000;display:flex;flex-direction:column}
+.bs-seat-t{padding:1.5mm 3mm;font-weight:800;text-align:center;border-bottom:.4mm solid #000;font-size:10.5pt}
+.bs-seat-g{flex:1;display:grid;grid-template-columns:7mm repeat(7,1fr);gap:0 1mm;padding:2mm 2mm 2mm;align-content:space-between;justify-items:center;align-items:center}
+.bs-box{width:100%;height:7mm;border:.3mm solid #000;margin-bottom:1mm}
+.bs-dl{font-weight:700;font-size:9.5pt}
+.bs-mini{display:flex;gap:6mm;align-items:flex-end;border:.4mm solid #000;padding:2mm 3mm;font-weight:700}
+.bs-mini b{flex:none}.bs-mini span{flex:1;display:flex;gap:2mm;align-items:flex-end;white-space:nowrap}.bs-mini i{flex:1;border-bottom:.25mm dotted #000;height:5mm}
+.bs-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;border:.4mm solid #000;min-height:0}
+.bs-col{display:grid;grid-auto-rows:calc(100% / var(--rows));align-content:start;padding:1mm 5mm;min-height:0}
+.bs-col+.bs-col{border-inline-start:.4mm solid #000}
+.bs-row{display:flex;align-items:center;justify-content:space-between;gap:2mm}
+.bs-n{width:9mm;text-align:center;font-weight:800;font-size:10pt}
+.bb{display:inline-grid;place-items:center;flex:none;width:5.4mm;height:5.4mm;border:.35mm solid #000;border-radius:50%;font-style:normal;font-size:7.5pt;font-weight:700;line-height:1;background:#fff;color:#000}
+.bb.on{background:#000}
+
+/* ---------- الطباعة / PDF ---------- */
+#print-root{display:none}
+@page{size:A4;margin:14mm 13mm 16mm;@bottom-center{content:counter(page,arabic-indic) " / " counter(pages,arabic-indic);font:600 9pt Cairo,sans-serif;color:#444}}
+@page sheet{margin:8mm;@bottom-center{content:none}}
+@media print{
+  html,body{background:#fff!important;color:#000}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #root{display:none!important}
+  #print-root{display:block;font-family:"Cairo",system-ui,Tahoma,Arial,sans-serif;font-size:11.5pt;line-height:1.8;color:#111}
+  .pd-tbl{width:100%;border-collapse:collapse}
+  .pd-tbl td{padding:0}
+  .pd-tbl thead{display:table-header-group}
+  .pd-run{display:flex;justify-content:space-between;gap:10mm;font-size:9.5pt;font-weight:700;border-bottom:.3mm solid #111;padding-bottom:1.5mm;margin-bottom:4mm}
+  .pd .ph-title{font-size:19pt;margin-top:2mm}
+  .pd .ph-meta{font-size:11pt}
+  .pd .pq{margin-bottom:5mm}
+  .pd .figbox{border:0;padding:0;max-width:100%}
+  .pd .figbox img{max-height:70mm;width:auto}
+  .pd .figbox.ofig img{max-height:34mm}
+}

@@ -11,6 +11,7 @@ import { ExamPage, ResultPage } from './exam.jsx';
 import { subjectMeta, uid, setSubjects } from './store.js';
 import { OWNER_UID } from './firebase-config.js';
 import { ProfileButton } from './profile.jsx';
+import { PrintHost } from './print.jsx';
 
 function useHash() {
   const [h, setH] = useState(() => window.location.hash || '#/');
@@ -173,6 +174,7 @@ function App() {
         <div className="container">نتايج امتحاناتك محفوظة في حسابك وبتظهر على أي جهاز تسجّل منه، ومحدش غيرك بيشوفها.</div>
       </footer>
       <Toasts items={toasts} />
+      <PrintHost />
     </ToastCtx.Provider>
   );
 }

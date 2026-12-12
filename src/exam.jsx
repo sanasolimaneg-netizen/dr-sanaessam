@@ -1,5 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Icon, Modal, Breadcrumb, cx } from './ui.jsx';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Icon, Modal, Breadcrumb, cx, AuthCtx } from './ui.jsx';
+import { PaperHeader, PaperBody, PaperQuestion, gradeNameOf } from './paper.jsx';
+import { ExportModal } from './print.jsx';
 import { LET } from './parser.js';
 import { subjectMeta, recordResult, uid } from './store.js';
 import { QFig, OptBody, Why } from './figview.jsx';
@@ -14,30 +16,6 @@ const jump = i => {
 /* =========================================================
    صفحة الامتحان
    ========================================================= */
-const QCard = React.memo(function QCard({ q, i, onAnswer }) {
-  return (
-    <section className="card qcard" id={'q-' + i} aria-label={'سؤال ' + (i + 1)}>
-      <div className="qhead">
-        <span className="qn">{i + 1}</span>
-        <div className="qtext">{q.q}</div>
-        <span className="tag">{q.type === 'mcq' ? 'اختياري' : 'مقالي'}{q.page ? ' · صفحة ' + q.page : ''}</span>
-      </div>
-      <QFig q={q} />
-      {q.type === 'mcq'
-        ? <div className="opts" role="radiogroup" aria-label={'اختيارات سؤال ' + (i + 1)}>
-          {q.options.map((o, k) => (
-            <label key={k} className={cx('opt', q.user === k && 'sel')}>
-              <input type="radio" name={'q' + i} checked={q.user === k} onChange={() => onAnswer(i, k)} />
-              <span className="l">{LET[k]}</span>
-              <span className="ot"><OptBody q={q} k={k} /></span>
-            </label>
-          ))}
-        </div>
-        : <textarea className="essay" value={q.user || ''} onChange={e => onAnswer(i, e.target.value)} placeholder="اكتب إجابتك هنا" aria-label={'إجابة سؤال ' + (i + 1)} />}
-    </section>
-  );
-});
-
 function NavGrid({ qs, onPick }) {
   return (
     <div className="navgrid">
@@ -55,6 +33,7 @@ export function ExamPage({ exam, setExam, go, onExit }) {
   const n = qs.filter(answered).length;
   const left = qs.length - n;
   const [modal, setModal] = useState(null);
+  const { grades } = useContext(AuthCtx);
 
   const onAnswer = useCallback((i, v) => {
     setExam(e => ({ ...e, qs: e.qs.map((q, k) => (k === i ? { ...q, user: v } : q)) }));
@@ -78,6 +57,7 @@ export function ExamPage({ exam, setExam, go, onExit }) {
           </div>
           <div className="row">
             <button className="btn ghost sm only-mobile" onClick={() => setModal('nav')}><Icon name="list" size={16} /> الأسئلة</button>
+            <button className="btn ghost sm" onClick={() => setModal('print')} title="طباعة الامتحان وورقة الإجابة / حفظ PDF"><Icon name="print" size={16} /> طباعة</button>
             <button className="btn ghost sm" onClick={() => setModal('exit')}>خروج</button>
             <button className="btn primary sm" onClick={finish}><Icon name="check" size={16} /> إنهاء وتصحيح</button>
           </div>
@@ -87,7 +67,10 @@ export function ExamPage({ exam, setExam, go, onExit }) {
 
       <main className="container exam-layout">
         <div className="exam-main">
-          {qs.map((q, i) => <QCard key={i} q={q} i={i} onAnswer={onAnswer} />)}
+          <article className="paper" aria-label="ورقة الامتحان">
+            <PaperHeader name={exam.name} subject={meta ? meta.label : ''} grade={gradeNameOf(grades, exam.subject)} count={qs.length} />
+            <PaperBody qs={qs} renderQ={(q, i) => <PaperQuestion key={i} q={q} i={i} onAnswer={onAnswer} />} />
+          </article>
           <div className="row end"><button className="btn primary lg" onClick={finish}><Icon name="check" size={18} /> إنهاء وتصحيح</button></div>
         </div>
         <aside className="exam-side">
@@ -99,6 +82,7 @@ export function ExamPage({ exam, setExam, go, onExit }) {
         </aside>
       </main>
 
+      {modal === 'print' && <ExportModal name={exam.name} subjectKey={exam.subject} qs={qs} onClose={() => setModal(null)} />}
       {modal === 'nav' && (
         <Modal title="جدول الأسئلة" onClose={() => setModal(null)}>
           <NavGrid qs={qs} onPick={i => { setModal(null); setTimeout(() => jump(i), 50); }} />
