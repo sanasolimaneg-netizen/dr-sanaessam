@@ -17,7 +17,7 @@ export const gradeNameOf = (grades, subject) => {
 export const orderedQs = qs => [...qs.filter(q => q.type === 'mcq'), ...qs.filter(q => q.type !== 'mcq')];
 
 /* اختيارات قصيرة = عمودين جنب بعض زي الورقة الحقيقية */
-const compact = q => q.options.length <= 4 && q.options.every((o, k) => String(o || '').length <= 26 && !(q.optFigs && q.optFigs[k]));
+const compact = (q, narrow) => q.options.length <= 4 && q.options.every((o, k) => String(o || '').length <= (narrow ? 13 : 26) && !(q.optFigs && q.optFigs[k]));
 
 export function PaperHeader({ name, subject, grade, count, print }) {
   return (
@@ -40,7 +40,7 @@ export function PaperHeader({ name, subject, grade, count, print }) {
   );
 }
 
-export const PaperQuestion = React.memo(function PaperQuestion({ q, i, onAnswer, print }) {
+export const PaperQuestion = React.memo(function PaperQuestion({ q, i, onAnswer, print, narrow }) {
   return (
     <section className="pq" id={print ? undefined : 'q-' + i} aria-label={'سؤال ' + (i + 1)}>
       <div className="pq-row">
@@ -49,7 +49,7 @@ export const PaperQuestion = React.memo(function PaperQuestion({ q, i, onAnswer,
           <div className="pq-t">{q.q}</div>
           <QFig q={q} print={print} />
           {q.type === 'mcq' ? (
-            <div className={cx('pq-opts', compact(q) && 'two')} role={print ? undefined : 'radiogroup'} aria-label={'اختيارات سؤال ' + (i + 1)}>
+            <div className={cx('pq-opts', compact(q, narrow) && 'two')} role={print ? undefined : 'radiogroup'} aria-label={'اختيارات سؤال ' + (i + 1)}>
               {q.options.map((o, k) => (
                 <label key={k} className={cx('pq-opt', !print && q.user === k && 'sel')}>
                   {!print && <input type="radio" name={'q' + i} checked={q.user === k} onChange={() => onAnswer(i, k)} />}

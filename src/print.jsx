@@ -83,7 +83,9 @@ export function PrintDoc({ job }) {
           <thead><tr><td><div className="pd-run"><span>{job.name}</span><span>{[job.subject, job.grade].filter(Boolean).join(' · ')}</span></div></td></tr></thead>
           <tbody><tr><td>
             <PaperHeader print name={job.name} subject={job.subject} grade={job.grade} count={job.qs.length} />
-            <PaperBody qs={job.qs} renderQ={(q, i) => <PaperQuestion key={i} q={q} i={i} print />} />
+            <div className={cx('pd-qs', job.cols === 2 && 'cols2')}>
+              <PaperBody qs={job.qs} renderQ={(q, i) => <PaperQuestion key={i} q={q} i={i} print narrow={job.cols === 2} />} />
+            </div>
           </td></tr></tbody>
         </table>
       )}
@@ -107,7 +109,8 @@ export function PrintHost() {
     let dead = false;
     const done = () => setJob(null);
     (async () => {
-      try { await document.fonts.ready; } catch { /* مش مشكلة */ }
+      /* الخط مابيتحمّلش وهو مخفي على الشاشة، فبنطلبه صراحة قبل الطباعة */
+      try { await Promise.all(['400', '600', '700'].map(w => document.fonts.load(w + ' 12pt "Noto Naskh Arabic"', 'أبجد'))); await document.fonts.ready; } catch { /* مش مشكلة */ }
       await new Promise(r => setTimeout(r, 250));
       const imgs = [...document.querySelectorAll('#print-root img')];
       await Promise.race([
@@ -128,13 +131,14 @@ export function PrintHost() {
 export function ExportModal({ name, subjectKey, qs, onClose }) {
   const { grades } = useContext(AuthCtx);
   const [parts, setParts] = useState('both');
+  const [cols2, setCols2] = useState(false);
   const nMcq = qs.filter(q => q.type === 'mcq').length;
   const OPTS = [
     ['both', 'ورقة الأسئلة + ورقة الإجابة', 'الامتحان وبعده البابل شيت في نفس الملف'],
     ['paper', 'ورقة الأسئلة فقط', 'الامتحان بشكل ورقة للطباعة'],
     ['sheet', 'ورقة الإجابة فقط (بابل شيت)', 'ملف منفصل لنموذج الإجابة'],
   ].filter(o => nMcq > 0 || o[0] === 'paper');
-  const go = () => { onClose(); startPrint({ name, subjectKey, grade: gradeNameOf(grades, subjectKey), qs, parts: nMcq > 0 ? parts : 'paper' }); };
+  const go = () => { onClose(); startPrint({ name, subjectKey, grade: gradeNameOf(grades, subjectKey), qs, cols: cols2 ? 2 : 1, parts: nMcq > 0 ? parts : 'paper' }); };
   return (
     <Modal title="طباعة / تصدير PDF" onClose={onClose}
       footer={<>
@@ -150,6 +154,10 @@ export function ExportModal({ name, subjectKey, qs, onClose }) {
           </label>
         ))}
       </div>
+      {parts !== 'sheet' && (
+        <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={cols2} onChange={e => setCols2(e.target.checked)} />
+          <span>أسئلة في عمودين <span className="muted small">(بيوفّر ورق وصفحات)</span></span></label>
+      )}
       <p className="muted small">هتفتح نافذة الطباعة: اطبع على ورق، أو اختار الطابعة «حفظ كـ PDF» عشان تنزّل الملف.</p>
     </Modal>
   );
