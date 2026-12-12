@@ -564,3 +564,9 @@ button.figbox.zoomable{cursor:zoom-in;font:inherit;width:auto}
 .lb-nums{align-items:flex-end}
 .lb-nums .field{min-width:150px;flex:1}
 .field select{width:100%;background:var(--surface2);border:1px solid var(--line2);border-radius:var(--radius-sm);padding:10px 12px;min-height:44px}
+
+/* اختيار السنة الدراسية (المالك) وتبويبات نوع الامتحانات */
+.grade-pick .field{max-width:360px;margin-top:20px}
+.grade-pick .field select{font-weight:700}
+.ex-tabs{margin-top:0}
+.ex-tabs .tab{display:inline-flex;gap:6px;align-items:center}

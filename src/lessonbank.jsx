@@ -117,7 +117,7 @@ function ImportBank({ subject, lib, commit, notify }) {
 }
 
 /* ---------- الدروس وإنشاء امتحان بالدروس ---------- */
-const DEF = { keys: [], perMcq: 5, perEssay: 1, figs: 'all', shuffle: true, shuffleOpts: true };
+const DEF = { keys: [], total: '', random: false, type: 'all', shuffleOpts: true };
 
 function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCreate, defaultName }) {
   const [o0, setO] = useSession('lb_' + subject, DEF);
@@ -126,9 +126,9 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
   const [name, setName] = useState('');
   const [del, setDel] = useState(null);
   const keys = o.keys.filter(k => rows.some(r => r.key === k));
-  const use = { ...o, keys };
+  const use = { ...o, keys, allKeys: rows.map(r => r.key) };
   const plan = planLessonCounts(bank, use);
-  const total = plan.mcq + plan.essay;
+  const total = plan.total;
   const toggle = k => setO({ ...o, keys: keys.includes(k) ? keys.filter(x => x !== k) : [...keys, k] });
   const allOn = rows.length > 0 && keys.length === rows.length;
   const num = (v, k) => setO({ ...o, [k]: v === '' ? '' : Math.max(0, Math.min(200, +v || 0)) });
@@ -165,22 +165,20 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
             <fieldset className="fs lb-setup">
               <legend>إعداد الامتحان</legend>
               <div className="row lb-nums">
-                <label className="field">من كل درس: اختياري
-                  <input type="number" min="0" inputMode="numeric" value={o.perMcq} onChange={e => num(e.target.value, 'perMcq')} />
+                <label className="field">إجمالي عدد الأسئلة <span className="muted small">(سيبه فاضي لكل الأسئلة · المتاح {plan.avail})</span>
+                  <input type="number" min="1" max={plan.avail || undefined} inputMode="numeric" value={o.total} placeholder="الكل"
+                    onChange={e => setO({ ...o, total: e.target.value === '' ? '' : Math.max(1, Math.min(2000, parseInt(e.target.value, 10) || 1)) })} />
                 </label>
-                <label className="field">من كل درس: مقالي
-                  <input type="number" min="0" inputMode="numeric" value={o.perEssay} onChange={e => num(e.target.value, 'perEssay')} />
-                </label>
-                <label className="field">الأسئلة اللي فيها أشكال
-                  <select value={o.figs} onChange={e => setO({ ...o, figs: e.target.value })}>
-                    <option value="all">الكل</option>
-                    <option value="only">اللي بشكل بس</option>
-                    <option value="none">من غير أشكال</option>
+                <label className="field">نوع الأسئلة
+                  <select value={o.type} onChange={e => setO({ ...o, type: e.target.value })}>
+                    <option value="all">اختياري ومقالي</option>
+                    <option value="mcq">اختياري بس</option>
+                    <option value="essay">مقالي بس</option>
                   </select>
                 </label>
               </div>
-              <label className="check"><input type="checkbox" checked={o.shuffle} onChange={e => setO({ ...o, shuffle: e.target.checked })} />
-                <span>ترتيب واختيار عشوائي للأسئلة <span className="muted small">(لو العدد أقل من المتاح بيتسحب عشوائي من كل درس)</span></span></label>
+              <label className="check"><input type="checkbox" checked={o.random} onChange={e => setO({ ...o, random: e.target.checked })} />
+                <span>اختيار الأسئلة بشكل عشوائي <span className="muted small">(من {keys.length ? 'الدروس المحددة' : 'كل الدروس'} · لو مش مفعّل بتظهر أسئلة {keys.length ? 'الدروس المحددة' : 'كل الدروس'} بترتيبها)</span></span></label>
               <label className="check"><input type="checkbox" checked={o.shuffleOpts} onChange={e => setO({ ...o, shuffleOpts: e.target.checked })} />
                 <span>خلط ترتيب الاختيارات <span className="muted small">(لا تفعّله لو فيه اختيارات زي «جميع ما سبق»)</span></span></label>
               <div className="field" style={{ marginTop: 12 }}>
@@ -189,12 +187,13 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
               </div>
               <div className="diag" role="status">
                 <div className="chips">
-                  <span className="chip"><b>{plan.mcq}</b> اختياري</span>
-                  <span className="chip"><b>{plan.essay}</b> مقالي</span>
-                  <span className="chip"><b>{total}</b> سؤال</span>
+                  <span className="chip"><b>{total}</b> سؤال في الامتحان</span>
+                  {plan.mcq != null && <span className="chip"><b>{plan.mcq}</b> اختياري</span>}
+                  {plan.mcq != null && <span className="chip"><b>{plan.essay}</b> مقالي</span>}
+                  {o.random && <span className="chip">عشوائي</span>}
                 </div>
-                {!keys.length && <p>حدد درس واحد على الأقل.</p>}
-                {keys.length > 0 && !total && <p>مفيش أسئلة مطابقة للإعدادات دي.</p>}
+                <p className="muted small">المصدر: {keys.length ? `${keys.length} درس محدد` : 'كل الدروس (ماحددتش درس)'}.</p>
+                {!total && <p>مفيش أسئلة مطابقة للإعدادات دي.</p>}
               </div>
               <div className="save-row">
                 <button className="btn primary lg" disabled={!total} onClick={() => { if (onCreate(name, planLessonExam(bank, use))) setName(''); }}>

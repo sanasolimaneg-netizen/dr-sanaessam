@@ -47,33 +47,46 @@ export function lessonRows(bank) {
 }
 
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const hasFig = q => !!(q.fig || (q.optFigs && q.optFigs.some(Boolean)));
 
-/* o: { keys:[دروس], perMcq, perEssay, figs:'all'|'only'|'none', shuffle, shuffleOpts } — العدد لكل درس */
-export function poolFor(bank, o) {
-  const keys = new Set(o.keys || []);
-  return (bank ? bank.qs : []).filter(q => keys.has(q.lesson) && (o.figs === 'only' ? hasFig(q) : o.figs === 'none' ? !hasFig(q) : true));
+/* o: { keys:[دروس], allKeys:[كل الدروس بالترتيب], total (إجمالي عدد الأسئلة، فاضي = الكل), random (اختيار عشوائي),
+        type:'all'|'mcq'|'essay', shuffleOpts }  (الأسئلة بأشكال وبدون أشكال بتتسحب مع بعض)
+   لو مفيش درس متحدد بنسحب من كل الدروس. لو العشوائي مش مفعّل بتظهر أسئلة الدروس المحددة بترتيبها (وأول «إجمالي» سؤال لو حددت عدد). */
+export function effKeys(bank, o) {
+  const all = o.allKeys && o.allKeys.length ? o.allKeys : ((bank && bank.lessons) || []).map(l => l.key);
+  const sel = new Set(o.keys || []);
+  const picked = all.filter(k => sel.has(k));
+  return picked.length ? picked : all;
 }
+export function poolFor(bank, o) {
+  const keys = effKeys(bank, o);
+  const rank = new Map(keys.map((k, i) => [k, i]));
+  return (bank ? bank.qs : [])
+    .map((q, i) => ({ q, i }))
+    .filter(({ q }) => rank.has(q.lesson)
+      && (o.type === 'mcq' ? q.type === 'mcq' : o.type === 'essay' ? q.type === 'essay' : true))
+    .sort((a, b) => (rank.get(a.q.lesson) - rank.get(b.q.lesson)) || a.i - b.i)
+    .map(x => x.q);
+}
+const limit = (n, max) => (+n > 0 ? Math.min(Math.floor(+n), max) : max);
+/* العدد اللي هيتسحب: المتاح، وعدد الامتحان، وتوزيعه (اختياري/مقالي) بس لو الاختيار مش عشوائي لأن التوزيع وقتها بيتحدد وقت السحب */
 export function planLessonCounts(bank, o) {
   const pool = poolFor(bank, o);
-  let mcq = 0; let essay = 0;
-  (o.keys || []).forEach(k => {
-    const m = pool.filter(q => q.lesson === k && q.type === 'mcq').length;
-    const e = pool.filter(q => q.lesson === k && q.type === 'essay').length;
-    mcq += Math.min(+o.perMcq || 0, m); essay += Math.min(+o.perEssay || 0, e);
-  });
-  return { mcq, essay };
+  const total = limit(o.total, pool.length);
+  const out = { avail: pool.length, total, mcq: null, essay: null };
+  if (!o.random) {
+    const first = pool.slice(0, total);
+    out.mcq = first.filter(q => q.type === 'mcq').length;
+    out.essay = first.length - out.mcq;
+  }
+  return out;
 }
 export function planLessonExam(bank, o) {
   const pool = poolFor(bank, o);
-  const mcq = []; const essay = [];
-  (o.keys || []).forEach(k => {
-    const m = shuffle(pool.filter(q => q.lesson === k && q.type === 'mcq')).slice(0, +o.perMcq || 0);
-    const e = shuffle(pool.filter(q => q.lesson === k && q.type === 'essay')).slice(0, +o.perEssay || 0);
-    mcq.push(...m); essay.push(...e);
-  });
-  if (o.shuffle) { shuffle(mcq); shuffle(essay); }
-  return [...mcq, ...essay].map(q => {
+  const n = limit(o.total, pool.length);
+  const picked = (o.random ? shuffle(pool.slice()) : pool).slice(0, n);
+  /* الاختياري الأول وبعده المقالي، وجوه كل نوع الترتيب زي ما هو */
+  const ordered = [...picked.filter(q => q.type === 'mcq'), ...picked.filter(q => q.type !== 'mcq')];
+  return ordered.map(q => {
     const { bpage, ...rest } = q;
     const c = { ...rest, ...(bpage ? { page: bpage } : {}), options: q.options.slice(), user: null, self: null };
     if (q.optFigs) c.optFigs = q.optFigs.slice();

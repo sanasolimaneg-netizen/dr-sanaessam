@@ -28,16 +28,21 @@ export function Home() {
     return { has: all.length > 0, pages: st.pages, legacy: st.legacy, q: st.q + lq, ll };
   };
   const { can, grades } = useContext(AuthCtx);
+  /* المالك: المواد بتظهر بعد اختيار السنة الدراسية من قايمة منسدلة (والاختيار بيتفتكر في المتصفح) */
+  const [gsel, setGsel] = useState(() => { try { return localStorage.getItem('home_grade_v1') || ''; } catch { return ''; } });
+  const pickGrade = v => { setGsel(v); try { localStorage.setItem('home_grade_v1', v); } catch { /* مش مشكلة */ } };
   /* كل صف وتحته مواده (اللي المستخدم مسموحله بيها). المواد اللي مش تابعة لصف بتتجمّع في آخر القايمة */
   const used = new Set();
   const groups = [];
   (grades || []).forEach(g => {
     const items = (g.subjects || []).map(k => SUBJECTS.find(x => x.key === k)).filter(x => x && can.subject(x.key));
     items.forEach(x => used.add(x.key));
-    if (items.length) groups.push({ id: g.id, title: g.name, items });
+    /* المالك بيشوف كل الصفوف في القايمة حتى لو لسه من غير مواد */
+    if (items.length || can.owner) groups.push({ id: g.id, title: g.name, items });
   });
   const rest = [...SUBJECTS, ...(stat('none').has ? [NOSUBJ] : [])].filter(x => !used.has(x.key) && can.subject(x.key));
   if (rest.length) groups.push({ id: 'rest', title: groups.length ? 'مواد من غير صف' : null, items: rest });
+  const ownerPick = can.owner ? groups.find(g => g.id === gsel) : null;
   const card = s => {
     const st = stat(s.key);
     return (
@@ -63,8 +68,28 @@ export function Home() {
         </ul>
       </section>
 
-      {groups.length === 0 && <><h2 className="section-title">اختار المادة</h2><p className="muted">لسه مفيش مواد متاحة لحسابك. كلّم المالك.</p></>}
-      {groups.map(g => (
+      {groups.length === 0 && <><h2 className="section-title">اختار المادة</h2><p className="muted">{can.owner ? 'لسه مفيش سنين دراسية. أضف سنة وموادها من صفحة «الصف الدراسي».' : 'لسه مفيش مواد متاحة لحسابك. كلّم المالك.'}</p></>}
+      {can.owner && groups.length > 0 && (
+        <section className="grade-pick">
+          <div className="field">
+            <label htmlFor="homeGrade">السنة الدراسية</label>
+            <select id="homeGrade" value={ownerPick ? ownerPick.id : ''} onChange={e => pickGrade(e.target.value)}>
+              <option value="">اختار السنة الدراسية…</option>
+              {groups.map(g => <option key={g.id} value={g.id}>{g.title || 'المواد'}</option>)}
+            </select>
+          </div>
+          {!ownerPick && <p className="muted">اختار السنة الدراسية من القايمة عشان تظهر موادها.</p>}
+          {ownerPick && (
+            <>
+              <h2 className="section-title">{ownerPick.title || 'المواد'}</h2>
+              {ownerPick.items.length
+                ? <div className="subjects">{ownerPick.items.map(card)}</div>
+                : <p className="muted">السنة دي لسه من غير مواد. ضيف موادها من صفحة «الصف الدراسي».</p>}
+            </>
+          )}
+        </section>
+      )}
+      {!can.owner && groups.map(g => (
         <section key={g.id}>
           <h2 className="section-title">{g.title || 'اختار المادة'}</h2>
           <div className="subjects">{g.items.map(card)}</div>
@@ -109,6 +134,9 @@ export function Home() {
 /* =========================================================
    صفحة المادة
    ========================================================= */
+/* نوع الامتحان: امتحان صفحات (من تبويب «إنشاء امتحان») أو امتحان دروس (من «بنك الدروس»). الامتحانات القديمة من غير وسم بتتعرف من أسئلتها */
+export const examOrigin = ex => ex.origin || ((ex.qs || []).some(q => q.lesson) ? 'lessons' : 'pages');
+
 export function SubjectPage({ subject, startExam }) {
   const meta = subjectMeta(subject);
   const notify = useToast();
@@ -122,6 +150,7 @@ export function SubjectPage({ subject, startExam }) {
   const { can } = useContext(AuthCtx);
   const [tab0, setTab] = useSession('tab_' + subject, mine.length ? 'library' : 'add');
   const [allExams, setAllExams] = useState(() => loadExams());
+  const [exTab, setExTab] = useSession('extab_' + subject, 'pages');
   const exams = useMemo(() => allExams.filter(e => e.subject === subject).sort((a, b) => b.created - a.created), [allExams, subject]);
   const picked = useMemo(() => selEntries(mine, selIds), [mine, selIds]);
   /* لو مفيش حاجة متعلّم عليها، الامتحان بيشتغل على كل محتوى المادة وتحدد من الفهرس */
@@ -154,9 +183,10 @@ export function SubjectPage({ subject, startExam }) {
     const ex = {
       id: uid(), subject, name, created: Date.now(), qs: planned,
       mcq: planned.filter(q => q.type === 'mcq').length, essay: planned.filter(q => q.type === 'essay').length,
-      attempts: 0, last: null, best: 0, comp: !!opts.comp,
+      attempts: 0, last: null, best: 0, comp: !!opts.comp, origin: 'pages',
     };
     if (!commitExams([...allExams, ex])) return false;
+    setExTab('pages');
     setTab('exams');
     notify(`تم إنشاء «${name}»`);
     return true;
@@ -168,9 +198,10 @@ export function SubjectPage({ subject, startExam }) {
     const ex = {
       id: uid(), subject, name, created: Date.now(), qs: planned,
       mcq: planned.filter(q => q.type === 'mcq').length, essay: planned.filter(q => q.type === 'essay').length,
-      attempts: 0, last: null, best: 0, comp: false,
+      attempts: 0, last: null, best: 0, comp: false, origin: 'lessons',
     };
     if (!commitExams([...allExams, ex])) return false;
+    setExTab('lessons');
     setTab('exams');
     notify(`تم إنشاء «${name}»`);
     return true;
@@ -254,7 +285,7 @@ export function SubjectPage({ subject, startExam }) {
           defaultName={defaultName} />
       </div>}
       {can.tab('exams') && <div className="tabpanel" id="panel-exams" role="tabpanel" aria-labelledby="tab-exams" hidden={tab !== 'exams'}>
-        <ExamsList exams={exams} onStart={startSaved} onStartWrong={startWrong} onRename={renameExam} onDelete={deleteExam} goCreate={() => setTab('exam')} />
+        <ExamsList exams={exams} kind={exTab === 'lessons' ? 'lessons' : 'pages'} setKind={setExTab} onStart={startSaved} onStartWrong={startWrong} onRename={renameExam} onDelete={deleteExam} goCreate={() => setTab(exTab === 'lessons' && canBank ? 'bank' : 'exam')} />
       </div>}
 
       {can.tab('results') && <div className="tabpanel" id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden={tab !== 'results'}>
@@ -1424,7 +1455,7 @@ export function ResultsPage() {
 }
 
 /* ---------- الامتحانات المنشأة ---------- */
-function ExamsList({ exams, onStart, onStartWrong, onRename, onDelete, goCreate }) {
+function ExamsList({ exams: allList, kind, setKind, onStart, onStartWrong, onRename, onDelete, goCreate }) {
   const { can } = useContext(AuthCtx);
   const canMake = can.owner || can.tab('exam');
   const canAnswers = can.owner || can.tab('answers');
@@ -1434,12 +1465,41 @@ function ExamsList({ exams, onStart, onStartWrong, onRename, onDelete, goCreate 
   const [del, setDel] = useState(null);
   const [review, setReview] = useState(null);
 
+  const KINDS = [
+    { k: 'pages', t: 'امتحانات الصفحات', icon: 'list' },
+    { k: 'lessons', t: 'امتحانات الدروس', icon: 'layers' },
+  ];
+  const nOf = k => allList.filter(e => examOrigin(e) === k).length;
+  const exams = allList.filter(e => examOrigin(e) === kind);
+  const onKindKey = e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const next = KINDS[(KINDS.findIndex(t => t.k === kind) + 1) % KINDS.length];
+    setKind(next.k);
+    setTimeout(() => document.getElementById('extab-' + next.k)?.focus(), 0);
+  };
+  const kindTabs = (
+    <div className="tabs ex-tabs" role="tablist" aria-label="نوع الامتحانات" onKeyDown={onKindKey}>
+      {KINDS.map(t => (
+        <button key={t.k} id={'extab-' + t.k} role="tab" aria-selected={kind === t.k} tabIndex={kind === t.k ? 0 : -1}
+          className={cx('tab', kind === t.k && 'on')} onClick={() => setKind(t.k)}>
+          <Icon name={t.icon} size={16} /> {t.t} <span className="count">{nOf(t.k)}</span>
+        </button>
+      ))}
+    </div>
+  );
+
   if (!exams.length) {
+    const lessonsKind = kind === 'lessons';
     return (
-      <div className="card setup empty-setup">
-        <h2>الامتحانات</h2>
-        <p className="muted">{canMake ? 'لسه مفيش امتحانات في المادة دي. أنشئ امتحان وسمّيه وهيظهر هنا.' : 'لسه مفيش امتحانات في المادة دي. هتظهر هنا أول ما المالك ينشئها.'}</p>
-        {canMake && <button className="btn primary" onClick={goCreate}><Icon name="plus" size={16} /> إنشاء امتحان</button>}
+      <div className="exams-list">
+        {kindTabs}
+        <div className="card setup empty-setup">
+          <h2>{lessonsKind ? 'امتحانات الدروس' : 'امتحانات الصفحات'}</h2>
+          <p className="muted">{canMake
+            ? (lessonsKind ? 'لسه مفيش امتحانات دروس في المادة دي. أنشئ امتحان من تبويب «بنك الدروس» وهيظهر هنا.' : 'لسه مفيش امتحانات صفحات في المادة دي. أنشئ امتحان وسمّيه وهيظهر هنا.')
+            : 'لسه مفيش امتحانات من النوع ده في المادة دي. هتظهر هنا أول ما المالك ينشئها.'}</p>
+          {canMake && <button className="btn primary" onClick={goCreate}><Icon name="plus" size={16} /> {lessonsKind ? 'امتحان من بنك الدروس' : 'إنشاء امتحان'}</button>}
+        </div>
       </div>
     );
   }
@@ -1451,8 +1511,9 @@ function ExamsList({ exams, onStart, onStartWrong, onRename, onDelete, goCreate 
   };
   return (
     <section className="exams-list">
+      {kindTabs}
       <div className="card-head">
-        <h2><Icon name="exams" size={20} className="ic" /> الامتحانات <span className="count">{exams.length}</span></h2>
+        <h2><Icon name="exams" size={20} className="ic" /> {kind === 'lessons' ? 'امتحانات الدروس' : 'امتحانات الصفحات'} <span className="count">{exams.length}</span></h2>
         {canMake && <button className="btn sm" onClick={goCreate}><Icon name="plus" size={16} /> امتحان جديد</button>}
       </div>
       {exams.map(ex => {
