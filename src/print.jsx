@@ -74,11 +74,65 @@ export function BubbleSheet({ job, brk }) {
   });
 }
 
+/* ---------- نموذج الإجابة (للمصحّح) ---------- */
+const keyOf = q => (q.type === 'mcq' ? (q.correct != null && q.options[q.correct] != null ? LET[q.correct] : '—') : '');
+
+export function AnswerKey({ job, brk }) {
+  const all = job.qs.map((q, i) => ({ q, i }));
+  const mcq = all.filter(x => x.q.type === 'mcq');
+  const essay = all.filter(x => x.q.type !== 'mcq');
+  const expl = job.exp ? mcq.filter(x => x.q.exp) : [];
+  return (
+    <section className={cx('ak', brk && 'brk')}>
+      <div className="ak-head">
+        <div className="ak-title">نموذج الإجابة · {job.name}</div>
+        <div className="ak-meta">{[job.subject, job.grade].filter(Boolean).join(' · ')}{' · '}عدد الأسئلة: {toAr(job.qs.length)}</div>
+      </div>
+      {mcq.length > 0 && (
+        <>
+          <div className="ak-sec">السؤال الأول · الأسئلة الاختيارية</div>
+          <div className="ak-grid">
+            {mcq.map(({ q, i }) => (
+              <div key={i} className="ak-cell"><span className="ak-n">{toAr(i + 1)}</span><b className="ak-l">{keyOf(q)}</b></div>
+            ))}
+          </div>
+        </>
+      )}
+      {expl.length > 0 && (
+        <>
+          <div className="ak-sec">شرح الإجابات الاختيارية</div>
+          <div className="ak-exp">
+            {expl.map(({ q, i }) => (
+              <div key={i} className="ak-ex"><b>{toAr(i + 1)}- ({keyOf(q)})</b> <span>{q.exp}</span></div>
+            ))}
+          </div>
+        </>
+      )}
+      {essay.length > 0 && (
+        <>
+          <div className="ak-sec">{mcq.length ? 'السؤال الثاني · ' : ''}الأسئلة المقالية (الإجابة النموذجية)</div>
+          <div className="ak-exp">
+            {essay.map(({ q, i }) => (
+              <div key={i} className="ak-es">
+                <div className="ak-q"><b>{toAr(i + 1)}-</b> {q.q}</div>
+                <div className="ak-a">{q.model || '—'}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 /* ---------- ملف الطباعة ---------- */
 export function PrintDoc({ job }) {
+  const showPaper = job.parts === 'both' || job.parts === 'paper';
+  const showSheet = job.parts === 'both' || job.parts === 'sheet';
+  const showKey = job.parts === 'key' || !!job.key;
   return (
     <div className="pd">
-      {job.parts !== 'sheet' && (
+      {showPaper && (
         <table className="pd-tbl">
           <thead><tr><td><div className="pd-run"><span>{job.name}</span><span>{[job.subject, job.grade].filter(Boolean).join(' · ')}</span></div></td></tr></thead>
           <tbody><tr><td>
@@ -89,13 +143,14 @@ export function PrintDoc({ job }) {
           </td></tr></tbody>
         </table>
       )}
-      {job.parts !== 'paper' && <BubbleSheet job={job} brk={job.parts === 'both'} />}
+      {showSheet && <BubbleSheet job={job} brk={showPaper} />}
+      {showKey && <AnswerKey job={job} brk={showPaper || showSheet} />}
     </div>
   );
 }
 
 let emit = null;
-/* job: {name, subjectKey, grade, qs, parts:'both'|'paper'|'sheet'} */
+/* job: {name, subjectKey, grade, qs, parts:'both'|'paper'|'sheet'|'key', key: إلحاق نموذج الإجابة, exp: مع الشرح} */
 export function startPrint(job) {
   const meta = subjectMeta(job.subjectKey);
   if (emit) emit({ ...job, subject: meta ? meta.label : '', qs: orderedQs(job.qs), at: Date.now() });
@@ -129,16 +184,27 @@ export function PrintHost() {
 
 /* ---------- نافذة التصدير ---------- */
 export function ExportModal({ name, subjectKey, qs, onClose }) {
-  const { grades } = useContext(AuthCtx);
+  const { grades, can } = useContext(AuthCtx);
   const [parts, setParts] = useState('both');
   const [cols2, setCols2] = useState(false);
+  const [withKey, setWithKey] = useState(false);
+  const [withExp, setWithExp] = useState(true);
   const nMcq = qs.filter(q => q.type === 'mcq').length;
+  /* نموذج الإجابة فيه الإجابات الصحيحة، فبيظهر بس للمعلّم / اللي معاه صلاحية الإجابات */
+  const canKey = !!(can && (can.owner || can.tab('answers'))) && qs.some(q => (q.type === 'mcq' ? q.correct != null : !!q.model));
+  const hasExp = qs.some(q => (q.type === 'mcq' ? q.exp : false));
   const OPTS = [
     ['both', 'ورقة الأسئلة + ورقة الإجابة', 'الامتحان وبعده البابل شيت في نفس الملف'],
     ['paper', 'ورقة الأسئلة فقط', 'الامتحان بشكل ورقة للطباعة'],
-    ['sheet', 'ورقة الإجابة فقط (بابل شيت)', 'ملف منفصل لنموذج الإجابة'],
-  ].filter(o => nMcq > 0 || o[0] === 'paper');
-  const go = () => { onClose(); startPrint({ name, subjectKey, grade: gradeNameOf(grades, subjectKey), qs, cols: cols2 ? 2 : 1, parts: nMcq > 0 ? parts : 'paper' }); };
+    ['sheet', 'ورقة الإجابة فقط (بابل شيت)', 'ملف منفصل لورقة تظليل الطالب'],
+    ['key', 'نموذج الإجابة فقط (للمصحّح)', 'الإجابات الصحيحة للاختياري + الإجابة النموذجية للمقالي'],
+  ].filter(o => (o[0] === 'paper') || (o[0] === 'key' ? canKey : nMcq > 0));
+  const key = canKey && (parts === 'key' || withKey);
+  const go = () => {
+    onClose();
+    const p = OPTS.some(o => o[0] === parts) ? parts : 'paper';
+    startPrint({ name, subjectKey, grade: gradeNameOf(grades, subjectKey), qs, cols: cols2 ? 2 : 1, parts: p, key: canKey && withKey && p !== 'key', exp: key && withExp });
+  };
   return (
     <Modal title="طباعة / تصدير PDF" onClose={onClose}
       footer={<>
@@ -154,9 +220,17 @@ export function ExportModal({ name, subjectKey, qs, onClose }) {
           </label>
         ))}
       </div>
-      {parts !== 'sheet' && (
+      {parts !== 'sheet' && parts !== 'key' && (
         <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={cols2} onChange={e => setCols2(e.target.checked)} />
           <span>أسئلة في عمودين <span className="muted small">(بيوفّر ورق وصفحات)</span></span></label>
+      )}
+      {canKey && parts !== 'key' && (
+        <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={withKey} onChange={e => setWithKey(e.target.checked)} />
+          <span>إضافة نموذج الإجابة في آخر الملف <span className="muted small">(صفحة منفصلة للمصحّح)</span></span></label>
+      )}
+      {key && hasExp && (
+        <label className="check" style={{ marginBottom: 10 }}><input type="checkbox" checked={withExp} onChange={e => setWithExp(e.target.checked)} />
+          <span>مع شرح الإجابات الاختيارية</span></label>
       )}
       <p className="muted small">هتفتح نافذة الطباعة: اطبع على ورق، أو اختار الطابعة «حفظ كـ PDF» عشان تنزّل الملف.</p>
     </Modal>
