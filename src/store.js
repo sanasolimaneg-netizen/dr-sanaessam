@@ -77,6 +77,8 @@ export function loadLib() {
     l.forEach(s => { if (!s.id) { s.id = uid(); changed = true; } });
     const m = migrate(l);
     if (m.changed) { l = m.lib; changed = true; }
+    const d = l.map(withDefaultSource);
+    if (d.some((x, i) => x !== l[i])) { l = d; changed = true; }
     if (changed) saveLib(l);
     return withShared(l);
   } catch { return []; }
@@ -94,6 +96,21 @@ export const getBank = (lib, subject) => lib.find(s => s.bank && subjOf(s) === s
    المصدر حقل في الدرس (lesson.source)، وbank.sources = قايمة أسماء المصادر اللي اتضافت (بتظهر في القايمة المنسدلة).
    مصدر الصفحة = مصدر أول درس بيشملها. */
 export const NOSRC = '__none__';
+/* أي صفحات (من أسئلة المستخدم نفسه) مش داخلة في مصدر بتتنقل تلقائي لمصدر افتراضي اسمه «كتاب الامتحان» (واسمه بيتعدّل) */
+export const DEFAULT_SRC = 'كتاب الامتحان';
+export function withDefaultSource(bank) {
+  if (!bank || !bank.bank) return bank;
+  const ls = bank.lessons || [];
+  const pages = [...new Set((bank.qs || []).filter(q => !q._sh).map(q => +q.page).filter(Boolean))].sort((a, b) => a - b)
+    .filter(p => !ls.some(l => p >= l.from && p <= l.to));
+  if (!pages.length) return bank;
+  const add = [];
+  pages.forEach(p => {
+    const last = add[add.length - 1];
+    if (last && last.to === p - 1) last.to = p; else add.push({ id: uid(), name: DEFAULT_SRC, from: p, to: p, source: DEFAULT_SRC });
+  });
+  return { ...bank, lessons: [...ls, ...add], sources: [...new Set([...(bank.sources || []), DEFAULT_SRC])] };
+}
 export const sourcesOf = bank => [...new Set([
   ...((bank && bank.sources) || []), ...((bank && bank._shSrc) || []),
   ...(((bank && bank.lessons) || []).map(l => l.source).filter(Boolean)),
