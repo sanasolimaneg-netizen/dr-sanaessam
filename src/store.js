@@ -96,25 +96,25 @@ export const getBank = (lib, subject) => lib.find(s => s.bank && subjOf(s) === s
    المصدر حقل في الدرس (lesson.source)، وbank.sources = قايمة أسماء المصادر اللي اتضافت (بتظهر في القايمة المنسدلة).
    مصدر الصفحة = مصدر أول درس بيشملها. */
 export const NOSRC = '__none__';
-/* أي صفحات (من أسئلة المستخدم نفسه) مش داخلة في مصدر بتتنقل تلقائي لمصدر افتراضي اسمه «كتاب الامتحان» (واسمه بيتعدّل) */
+/* كل سؤال في البنك ليه مصدر (q.bsrc) بيتحدد وقت إضافة الملف، وكل مصدر مستقل بصفحاته وأسئلته (نفس رقم الصفحة ممكن يتكرر في مصدرين).
+   الأسئلة القديمة اللي من غير مصدر بتروح لمصدر افتراضي اسمه «كتاب الامتحان» (واسمه بيتعدّل). */
 export const DEFAULT_SRC = 'كتاب الامتحان';
+export const qSrc = q => q.bsrc || DEFAULT_SRC;
+export const sourcesOf = bank => [...new Set([...((bank && bank.sources) || []), ...((bank && bank._shSrc) || [])])];
+/* كل المصادر: المسجّلة + أي مصدر ليه أسئلة */
+export const bankSources = bank => (bank ? [...new Set([...sourcesOf(bank), ...bank.qs.map(qSrc)])] : []);
+/* أسئلة المستخدم نفسه اللي من غير مصدر: بتتنقل لمصدر الدرس القديم اللي بيشملها أو للمصدر الافتراضي */
 export function withDefaultSource(bank) {
   if (!bank || !bank.bank) return bank;
-  const ls = bank.lessons || [];
-  const pages = [...new Set((bank.qs || []).filter(q => !q._sh).map(q => +q.page).filter(Boolean))].sort((a, b) => a - b)
-    .filter(p => !ls.some(l => p >= l.from && p <= l.to));
-  if (!pages.length) return bank;
-  const add = [];
-  pages.forEach(p => {
-    const last = add[add.length - 1];
-    if (last && last.to === p - 1) last.to = p; else add.push({ id: uid(), name: DEFAULT_SRC, from: p, to: p, source: DEFAULT_SRC });
+  let changed = false;
+  const qs = (bank.qs || []).map(q => {
+    if (q._sh || q.bsrc) return q;
+    changed = true;
+    return { ...q, bsrc: srcOfPage(bank, q.page) || DEFAULT_SRC };
   });
-  return { ...bank, lessons: [...ls, ...add], sources: [...new Set([...(bank.sources || []), DEFAULT_SRC])] };
+  if (!changed) return bank;
+  return { ...bank, qs, sources: [...new Set([...(bank.sources || []), ...qs.filter(q => !q._sh).map(qSrc)])] };
 }
-export const sourcesOf = bank => [...new Set([
-  ...((bank && bank.sources) || []), ...((bank && bank._shSrc) || []),
-  ...(((bank && bank.lessons) || []).map(l => l.source).filter(Boolean)),
-])];
 export const srcOfPage = (bank, page) => {
   const l = ((bank && bank.lessons) || []).find(x => x.source && +page >= x.from && +page <= x.to);
   return l ? l.source : '';
@@ -129,16 +129,16 @@ export const qKey = q => String(q.q || '').toLowerCase()
 export function sortQs(qs) {
   const out = qs.map((q, i) => ({ q, i })).sort((a, b) => ((+a.q.page || 0) - (+b.q.page || 0)) || a.i - b.i).map(x => x.q);
   const cnt = {};
-  return out.map(q => { cnt[q.page] = (cnt[q.page] || 0) + 1; return q.n === cnt[q.page] ? q : { ...q, n: cnt[q.page] }; });
+  return out.map(q => { const ck = qSrc(q) + '\u0001' + q.page; cnt[ck] = (cnt[ck] || 0) + 1; return q.n === cnt[ck] ? q : { ...q, n: cnt[ck] }; });
 }
 
 /* بيدخّل الأسئلة اللي ليها صفحات على البنك (مع تخطي المتطابق)، واللي من غير صفحات بتتحفظ كملف قديم */
 export function mergeInto(bank, qs) {
-  const seen = new Set((bank ? bank.qs : []).map(q => q.page + '\u0001' + qKey(q)));
+  const seen = new Set((bank ? bank.qs : []).map(q => qSrc(q) + '\u0001' + q.page + '\u0001' + qKey(q)));
   const add = [];
   let dup = 0;
   qs.forEach(q => {
-    const k = q.page + '\u0001' + qKey(q);
+    const k = qSrc(q) + '\u0001' + q.page + '\u0001' + qKey(q);
     if (qKey(q) && seen.has(k)) { dup++; return; }
     seen.add(k);
     add.push({ ...q, src: '' });
@@ -146,21 +146,22 @@ export function mergeInto(bank, qs) {
   return { qs: sortQs([...(bank ? bank.qs : []), ...add]), added: add.length, dup };
 }
 
-export function addToLibrary(lib, subject, qs, lessons, fallbackName) {
-  const paged = qs.filter(q => q.page);
+export function addToLibrary(lib, subject, qs, source, fallbackName) {
+  const src = source || DEFAULT_SRC;
+  const paged = qs.filter(q => q.page).map(q => ({ ...q, bsrc: src }));
   const loose = qs.filter(q => !q.page);
   let next = lib.slice();
   let added = 0;
   let dup = 0;
   let bank = getBank(lib, subject);
-  if (paged.length || (lessons.length && bank)) {
+  if (paged.length) {
     const m = mergeInto(bank, paged);
     added += m.added; dup += m.dup;
     if (bank) {
-      bank = { ...bank, qs: m.qs, lessons: [...(bank.lessons || []), ...lessons] };
+      bank = { ...bank, qs: m.qs, sources: [...new Set([...(bank.sources || []), src])] };
       next = next.map(s => (s.id === bank.id ? bank : s));
     } else {
-      bank = { id: uid(), subject, bank: true, name: BANK_NAME, created: Date.now(), qs: m.qs, lessons };
+      bank = { id: uid(), subject, bank: true, name: BANK_NAME, created: Date.now(), qs: m.qs, lessons: [], sources: [src] };
       next.push(bank);
     }
   }
@@ -201,7 +202,7 @@ function migrate(list) {
 /* أرقام للعرض: عدد الصفحات والأسئلة والدروس والملفات القديمة */
 export function libStats(sets) {
   const bank = sets.find(s => s.bank);
-  const pages = bank ? new Set(bank.qs.map(q => q.page)).size : 0;
+  const pages = bank ? new Set(bank.qs.map(q => qSrc(q) + '|' + q.page)).size : 0;
   return {
     pages, q: sets.reduce((a, s) => a + s.qs.length, 0),
     legacy: sets.filter(s => !s.bank).length, lessons: bank ? (bank.lessons || []).length : 0,
@@ -226,12 +227,12 @@ export function useSession(key, init) {
 export const orderSets = sets =>
   sets.map((s, i) => ({ s, i })).sort((a, b) => ((a.s.created || 0) - (b.s.created || 0)) || a.i - b.i).map(x => x.s);
 
-/* اللي اتحدد للامتحان: ملف كامل، أو درس (نطاق صفحات) من ملف. لو الملف كله متحدد بنتجاهل دروسه */
+/* اللي اتحدد للامتحان: ملف كامل، أو مصدر (أو أكتر) من بنك الصفحات (معرّفه 'src:الاسم') */
 export function selEntries(sets, ids) {
   const out = [];
   orderSets(sets).forEach(s => {
-    if (ids.includes(s.id)) out.push({ id: s.id, name: s.name, set: s, lesson: null });
-    else (s.lessons || []).forEach(l => { if (ids.includes(l.id)) out.push({ id: l.id, name: l.name, set: s, lesson: l }); });
+    if (ids.includes(s.id)) out.push({ id: s.id, name: s.name, set: s, source: '' });
+    else if (s.bank) bankSources(s).forEach(n => { if (ids.includes('src:' + n)) out.push({ id: 'src:' + n, name: n, set: s, source: n }); });
   });
   return out;
 }
@@ -240,11 +241,11 @@ export function combine(entries) {
   const out = [];
   const seen = new Set();
   entries.forEach(e => e.set.qs.forEach((q, i) => {
-    if (e.lesson && !inLesson(q, e.lesson)) return;
+    if (e.source && qSrc(q) !== e.source) return;
     const k = e.set.id + ':' + i;
     if (seen.has(k)) return; // درسين متداخلين مايكررووش السؤال
     seen.add(k);
-    out.push({ ...JSON.parse(JSON.stringify(q)), src: e.lesson ? e.name : (e.set.bank ? '' : (q.src || e.name)), source: e.set.bank ? srcOfPage(e.set, q.page) : '' });
+    out.push({ ...JSON.parse(JSON.stringify(q)), src: e.set.bank ? qSrc(q) : (q.src || e.name), source: e.set.bank ? qSrc(q) : '' });
   }));
   return out;
 }
