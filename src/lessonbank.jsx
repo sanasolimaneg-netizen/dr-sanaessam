@@ -196,7 +196,7 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
                 {!total && <p>مفيش أسئلة مطابقة للإعدادات دي.</p>}
               </div>
               <div className="save-row">
-                <button className="btn primary lg" disabled={!total} onClick={() => { if (onCreate(name, planLessonExam(bank, use))) setName(''); }}>
+                <button className="btn primary lg" disabled={!total} onClick={() => { if (onCreate(name, planLessonExam(bank, use))) { setName(''); setO({ ...o, total: '' }); } }}>
                   <Icon name="play" size={18} /> إنشاء امتحان
                 </button>
               </div>

@@ -12,7 +12,7 @@ export const MAX_PAGES = 200;
 export const MAX_PER_TYPE = 50;
 const ORD = ['أولاً', 'ثانياً', 'ثالثاً', 'رابعاً'];
 
-export const DEFAULT_PB = { from: '', to: '', mode: 'page', on: { mcq: true, tf: false, fill: false, essay: true }, n: { mcq: 5, tf: 3, fill: 3, essay: 2 } };
+export const DEFAULT_PB = { from: '', to: '', mode: 'page', on: { mcq: true, tf: false, fill: false, essay: true }, n: { mcq: '', tf: '', fill: '', essay: '' } };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, Math.floor(+v) || 0));
 

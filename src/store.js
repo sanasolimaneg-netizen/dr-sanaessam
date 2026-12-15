@@ -250,6 +250,9 @@ export const DEFAULT_OPTS = {
   comp: false, cMcq: '', cEssay: '', srcs: [],
 };
 
+/* الحقول اللي بتتكتب فيها أرقام (الصفحات وأعداد الأسئلة وتعديلات الصفحات) بتتفضّى بعد كل امتحان بيتنشأ */
+export const CLEAR_NUMS = { from: '', to: '', nMcq: '', nEssay: '', pFrom: '', pTo: '', perMcq: '', perEssay: '', over: {}, off: [], cMcq: '', cEssay: '', srcs: [] };
+
 export const typeCounts = qs => ({
   mcq: qs.filter(q => q.type === 'mcq').length,
   essay: qs.filter(q => q.type === 'essay').length,
