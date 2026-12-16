@@ -3,7 +3,7 @@ import { Icon, SubjectIcon, Modal, Breadcrumb, useToast, cx, AuthCtx } from './u
 import { build, diagnose, SAMPLE_Q, SAMPLE_A, PROMPT, LET } from './parser.js';
 import {
   SUBJECTS, NOSUBJ, subjectMeta, loadLib, saveLib, subjOf, uid, useSession, selEntries, combine, addToLibrary, getBank, mergeInto, sortQs, qKey, libStats,
-  DEFAULT_OPTS, CLEAR_NUMS, typeCounts, inRange, planCounts, planExam, fmtDate, hasPages, pageGroups, pageRows, loadExams, saveExams, histOf, loadPrompt, savePrompt, NOSRC, sourcesOf, bankSources, qSrc, withDefaultSource, DEFAULT_SRC,
+  DEFAULT_OPTS, CLEAR_NUMS, typeCounts, inRange, planCounts, planExam, fmtDate, hasPages, pageGroups, pageRows, loadExams, saveExams, histOf, loadPrompt, savePrompt, NOSRC, sourcesOf, bankSources, qSrc, lessonsOf, withDefaultSource, DEFAULT_SRC,
 } from './store.js';
 import { pageLabel, parsePageSearch, matchPage, inLesson } from './pagelogic.js';
 import * as cloud from './cloud.js';
@@ -314,6 +314,7 @@ function AddFile({ subject, meta, lib, commit, onSaved }) {
   const [aText, setA] = useState('');
   const [srcSel, setSrcSel] = useState('');
   const [srcNew, setSrcNew] = useState('');
+  const [lessons, setLessons] = useState([]);
   const [ask, setAsk] = useState(false);
   const notify = useToast();
 
@@ -339,8 +340,30 @@ function AddFile({ subject, meta, lib, commit, onSaved }) {
   const selVal = srcSel || (knownSrcs.length === 1 ? knownSrcs[0] : knownSrcs.length === 0 ? '__new__' : '');
   const srcName = selVal === '__new__' ? srcNew.trim() : selVal;
 
-  const doSave = () => {
-    const r = addToLibrary(lib, subject, parsed.qs, srcName, `${meta.label} ${count + 1}`);
+  const maxPg = pgs.length ? pgs[pgs.length - 1] : 99999;
+  const setL = (k, patch) => setLessons(p => p.map(l => (l.k === k ? { ...l, ...patch } : l)));
+  const numIn = v => (v === '' ? '' : Math.min(maxPg, Math.max(1, parseInt(v, 10) || 1)));
+  /* دروس اختيارية: اسم الدرس + من صفحة + إلى صفحة (جوه المصدر المختار) */
+  const checkLessons = () => {
+    const out = [];
+    if (!paged) return { lessons: out };
+    for (const l of lessons) {
+      const nm = l.name.trim();
+      if (!nm && !l.from && !l.to) continue;
+      if (!nm) return { err: 'اكتب اسم الدرس.' };
+      if (!l.from) return { err: `حدد صفحة البداية لدرس «${nm}».` };
+      const from = +l.from;
+      const to = +(l.to || l.from);
+      if (from > to) return { err: `صفحة البداية أكبر من النهاية في درس «${nm}».` };
+      if (!pgs.some(p => p >= from && p <= to)) return { err: `مفيش صفحات من الملف في درس «${nm}» (من ${from} إلى ${to}).` };
+      out.push({ id: uid(), name: nm, from, to, source: srcName });
+    }
+    return { lessons: out };
+  };
+
+  const doSave = (ls = []) => {
+    const r0 = addToLibrary(lib, subject, parsed.qs, srcName, `${meta.label} ${count + 1}`);
+    const r = ls.length && r0.bank ? { ...r0, lib: r0.lib.map(s => (s.id === r0.bank.id ? { ...s, lessons: [...(s.lessons || []), ...ls] } : s)) } : r0;
     setAsk(false);
     if (!r.added) { notify(r.dup ? `كل الأسئلة (${r.dup}) موجودة قبل كده في نفس صفحات المصدر.` : 'مفيش حاجة اتضافت.', 'err'); return; }
     if (!commit(r.lib)) return;
@@ -348,13 +371,16 @@ function AddFile({ subject, meta, lib, commit, onSaved }) {
     if (r.added) parts.push(`اتضاف ${r.added} سؤال`);
     if (r.dup) parts.push(`اتخطّى ${r.dup} سؤال مكرر`);
     if (paged) parts.push(`في مصدر «${srcName}»`);
+    if (ls.length) parts.push(`${ls.length} ${ls.length === 1 ? 'درس' : 'دروس'}`);
     onSaved({ msg: parts.join(' · '), pick: [...(paged ? ['src:' + srcName] : []), ...(r.legacy ? [r.legacy.id] : [])] });
-    setQ(''); setA(''); setSrcSel(''); setSrcNew('');
+    setQ(''); setA(''); setSrcSel(''); setSrcNew(''); setLessons([]);
   };
   const clickSave = () => {
     if (!parsed || !parsed.qs.length) { notify('الصق الأسئلة أو اختار ملف الأول.', 'err'); return; }
     if (paged && !srcName) { notify('اختار المصدر اللي هتتضاف فيه الصفحات من القايمة الأول.', 'err'); return; }
-    if (diag.level !== 'ok') setAsk(true); else doSave();
+    const c = checkLessons();
+    if (c.err) { notify(c.err, 'err'); return; }
+    if (diag.level !== 'ok') setAsk(true); else doSave(c.lessons);
   };
   const sample = () => { setQ(SAMPLE_Q); setA(SAMPLE_A); };
 
@@ -424,6 +450,24 @@ function AddFile({ subject, meta, lib, commit, onSaved }) {
         </div>
       )}
 
+      {paged && (
+        <fieldset className="fs lessons-box">
+          <legend>أسماء الدروس <span className="muted small">(اختياري · جوه المصدر المختار)</span></legend>
+          <p className="muted small">سمّي درس لعدد معين من الصفحات (من صفحة وإلى صفحة) عشان تقدر تعمل امتحان على درس أو أكتر من بنك الصفحات.</p>
+          {lessons.map(l => (
+            <div className="lesson-item" key={l.k}>
+              <div className="lesson-row">
+                <input type="text" maxLength={80} value={l.name} onChange={e => setL(l.k, { name: e.target.value })} placeholder="اسم الدرس" aria-label="اسم الدرس" />
+                <input type="number" min="1" inputMode="numeric" value={l.from} max={maxPg} onChange={e => setL(l.k, { from: numIn(e.target.value) })} placeholder={'من ' + pgs[0]} aria-label="من صفحة" />
+                <input type="number" min="1" inputMode="numeric" value={l.to} max={maxPg} onChange={e => setL(l.k, { to: numIn(e.target.value) })} placeholder={'إلى ' + (l.from || maxPg)} aria-label="إلى صفحة" />
+                <button className="icon-btn danger" onClick={() => setLessons(p => p.filter(x => x.k !== l.k))} aria-label="حذف الدرس"><Icon name="trash" size={18} /></button>
+              </div>
+            </div>
+          ))}
+          <button className="btn ghost sm" onClick={() => setLessons(p => [...p, { k: uid(), name: '', from: '', to: '' }])}><Icon name="plus" size={16} /> إضافة درس</button>
+        </fieldset>
+      )}
+
       <div className="save-row">
         <button className="btn primary lg" onClick={clickSave} disabled={!parsed || !parsed.qs.length}>
           <Icon name="check" size={18} /> حفظ في {meta.label}
@@ -445,7 +489,7 @@ function AddFile({ subject, meta, lib, commit, onSaved }) {
         <Modal title="في ملاحظات على الملف" onClose={() => setAsk(false)}
           footer={<>
             <button className="btn ghost" onClick={() => setAsk(false)} data-autofocus>ارجع وراجع</button>
-            <button className="btn primary" onClick={doSave}>احفظ برضه</button>
+            <button className="btn primary" onClick={() => doSave(checkLessons().lessons || [])}>احفظ برضه</button>
           </>}>
           <ul className="plain">{diag.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
         </Modal>
@@ -663,6 +707,11 @@ function SourceSection({ name, bank, lib, own, selIds, setSelIds, commit, update
   const [selPages, setSelPages] = useState([]);
   const [delPagesOpen, setDelPagesOpen] = useState(false);
 
+  const [lessonOpen, setLessonOpen] = useState(false);
+  const [ln, setLn] = useState({ name: '', from: '', to: '' });
+  const [editId, setEditId] = useState(null);
+  const [lerr, setLerr] = useState('');
+
   const id = 'src:' + name;
   const srcQs = useMemo(() => bank.qs.filter(x => qSrc(x) === name), [bank, name]);
   const pages = useMemo(() => pageGroups(srcQs), [srcQs]);
@@ -672,6 +721,34 @@ function SourceSection({ name, bank, lib, own, selIds, setSelIds, commit, update
   const on = selIds.includes(id);
   const editable = own && (srcQs.some(x => !x._sh) || (bank.sources || []).includes(name));
   const toggleSel = () => setSelIds(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]));
+  const lessons = lessonsOf(bank, name);
+  const minB = nums.length ? Math.min(...nums) : 1;
+  const maxB = nums.length ? Math.max(...nums) : 1;
+  const lessonOn = l => selIds.includes('les:' + l.id);
+  const toggleLesson = l => setSelIds(p => (p.includes('les:' + l.id) ? p.filter(x => x !== 'les:' + l.id) : [...p, 'les:' + l.id]));
+  const openLesson = () => { setEditId(null); setLn({ name: '', from: '', to: '' }); setLerr(''); setLessonOpen(true); };
+  const editLesson = l => { setEditId(l.id); setLn({ name: l.name, from: l.from, to: l.to }); setLerr(''); setLessonOpen(true); };
+  const saveLesson = () => {
+    const nm = ln.name.trim();
+    const from = +ln.from;
+    const to = +(ln.to || ln.from);
+    if (!nm) { setLerr('اكتب اسم الدرس.'); return; }
+    if (!from) { setLerr('حدد صفحة البداية.'); return; }
+    if (from > to) { setLerr('صفحة البداية أكبر من النهاية.'); return; }
+    if (from < minB || to > maxB) { setLerr(`الصفحات المتاحة في المصدر من ${minB} إلى ${maxB} بس.`); return; }
+    if (!srcQs.some(x => inLesson(x, { from, to }))) { setLerr('مفيش أسئلة في الصفحات دي.'); return; }
+    const ok = editId
+      ? updateBank(b => ({ ...b, lessons: (b.lessons || []).map(l => (l.id === editId ? { ...l, name: nm, from, to } : l)) }))
+      : updateBank(b => ({ ...b, lessons: [...(b.lessons || []), { id: uid(), name: nm, from, to, source: name }] }));
+    if (ok) { notify(editId ? `اتعدّل درس «${nm}»` : `اتضاف درس «${nm}» في «${name}»`); setLn({ name: '', from: '', to: '' }); setLessonOpen(false); }
+  };
+  const delLesson = l => {
+    if (updateBank(b => ({ ...b, lessons: (b.lessons || []).filter(y => y.id !== l.id) }))) {
+      setSelIds(p => p.filter(x => x !== 'les:' + l.id));
+      notify(`اتحذف درس «${l.name}» (الصفحات والأسئلة فضلت في المصدر)`);
+    }
+  };
+  const numField = k => e => setLn({ ...ln, [k]: e.target.value === '' ? '' : Math.min(maxB, Math.max(1, parseInt(e.target.value, 10) || 1)) });
   const flipP = k => setOpenP(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k]));
 
   /* حذف أكتر من صفحة: بنحذف أسئلة المستخدم بس (محتوى المالك للقراءة فقط) */
@@ -698,7 +775,11 @@ function SourceSection({ name, bank, lib, own, selIds, setSelIds, commit, update
       if (commit(lib.filter(s => s.id !== bank.id))) { notify(msg); exitSel(); }
       return;
     }
-    if (updateBank(b => ({ ...b, qs: sortQs(qsLeft) }))) { notify(msg); exitSel(); }
+    const gone = lessons.filter(l => !l._sh && !qsLeft.some(x => qSrc(x) === name && inLesson(x, l))).map(l => l.id);
+    if (updateBank(b => ({ ...b, qs: sortQs(qsLeft), lessons: (b.lessons || []).filter(l => !gone.includes(l.id)) }))) {
+      if (gone.length) setSelIds(p => p.filter(x => !gone.some(g => x === 'les:' + g)));
+      notify(msg); exitSel();
+    }
   };
 
   const examOnPages = list => {
@@ -738,6 +819,39 @@ function SourceSection({ name, bank, lib, own, selIds, setSelIds, commit, update
             {canPick && !selMode && <button className="btn ghost sm" onClick={() => setSelMode(true)}><Icon name="trash" size={16} /> تحديد صفحات للحذف</button>}
             {spec.multi && hits.length > 1 && (
               <button className="btn ghost sm" onClick={() => examOnPages(hits.map(p => p.page))}>امتحان في الصفحات دي ({hits.length}) <Icon name="back" size={14} className="flip" /></button>
+            )}
+          </div>
+
+          <div className="src-lessons">
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <b>الدروس</b>
+              {own && <button className="btn ghost sm" onClick={openLesson}><Icon name="plus" size={16} /> درس جديد</button>}
+            </div>
+            {lessons.length === 0 ? (
+              <p className="muted small">{own ? 'سمّي درس لعدد معين من الصفحات (من صفحة إلى صفحة) وبعدها تعمل امتحان على درس أو أكتر.' : 'لسه مفيش دروس.'}</p>
+            ) : (
+              <>
+                <p className="muted small">علّم على درس أو أكتر (حتى من مصادر مختلفة) وبعدها اضغط «إنشاء امتحان».</p>
+                <ul>
+                  {lessons.map(l => {
+                    const lq = srcQs.filter(x => inLesson(x, l));
+                    const lc = typeCounts(lq);
+                    return (
+                      <li key={l.id} className={cx('lesson-li', lessonOn(l) && 'on')}>
+                        <label className="file-main">
+                          <input type="checkbox" checked={lessonOn(l)} onChange={() => toggleLesson(l)} />
+                          <span className="file-info">
+                            <b>{l.name}</b>
+                            <span className="muted small">{l.from === l.to ? 'صفحة ' + l.from : `من صفحة ${l.from} إلى ${l.to}`} · {new Set(lq.map(x => x.page)).size} صفحة · {lq.length} سؤال · {lc.mcq} اختياري · {lc.essay} مقالي</span>
+                          </span>
+                        </label>
+                        {own && !l._sh && <button className="icon-btn" onClick={() => editLesson(l)} aria-label={'تعديل درس ' + l.name} title="تعديل"><Icon name="edit" size={16} /></button>}
+                        {own && !l._sh && <button className="icon-btn danger" onClick={() => delLesson(l)} aria-label={'حذف درس ' + l.name} title="حذف الدرس"><Icon name="trash" size={16} /></button>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </div>
 
@@ -806,6 +920,31 @@ function SourceSection({ name, bank, lib, own, selIds, setSelIds, commit, update
         </div>
       )}
 
+      {lessonOpen && (
+        <Modal title={editId ? 'تعديل الدرس' : 'درس جديد'} onClose={() => setLessonOpen(false)}
+          footer={<>
+            <button className="btn ghost" onClick={() => setLessonOpen(false)}>إلغاء</button>
+            <button className="btn primary" onClick={saveLesson}>{editId ? 'حفظ التعديل' : 'حفظ الدرس'}</button>
+          </>}>
+          <p className="muted small" style={{ marginTop: 0 }}>الدرس جوه مصدر «{name}» (الصفحات من {minB} إلى {maxB}).</p>
+          <div className="field">
+            <label htmlFor="ls-name">اسم الدرس</label>
+            <input id="ls-name" type="text" maxLength={80} value={ln.name} onChange={e => setLn({ ...ln, name: e.target.value })} placeholder="مثال: الانقسام الميتوزي" data-autofocus />
+          </div>
+          <div className="grid2 tight" style={{ marginTop: 12 }}>
+            <div className="field">
+              <label htmlFor="ls-from">من صفحة</label>
+              <input id="ls-from" type="number" min={minB} max={maxB} inputMode="numeric" value={ln.from} placeholder={String(minB)} onChange={numField('from')} />
+            </div>
+            <div className="field">
+              <label htmlFor="ls-to">إلى صفحة</label>
+              <input id="ls-to" type="number" min={minB} max={maxB} inputMode="numeric" value={ln.to} placeholder={String(ln.from || maxB)} onChange={numField('to')} />
+            </div>
+          </div>
+          {lerr && <p className="err-text" role="alert">{lerr}</p>}
+        </Modal>
+      )}
+
       {delPagesOpen && livePicked.length > 0 && (
         <Modal title="حذف الصفحات المحددة" onClose={closeDel}
           footer={<>
@@ -871,10 +1010,12 @@ function Library({ meta, subject, lib, mine, selIds, setSelIds, setOpts, commit,
   const doDeleteSource = () => {
     const n = delSrc;
     const qsLeft = bank.qs.filter(x => x._sh || qSrc(x) !== n);
+    const lids = lessonsOf(bank, n).filter(l => !l._sh).map(l => 'les:' + l.id);
+    const dropSel = p => p.filter(x => x !== 'src:' + n && !lids.includes(x));
     if (!qsLeft.length) {
-      if (commit(lib.filter(s => s.id !== bank.id))) { setSelIds(p => p.filter(x => x !== 'src:' + n)); notify(`اتحذف مصدر «${n}»`); }
-    } else if (updateBank(b => ({ ...b, qs: sortQs(qsLeft), sources: (b.sources || []).filter(x => x !== n) }))) {
-      setSelIds(p => p.filter(x => x !== 'src:' + n));
+      if (commit(lib.filter(s => s.id !== bank.id))) { setSelIds(dropSel); notify(`اتحذف مصدر «${n}»`); }
+    } else if (updateBank(b => ({ ...b, qs: sortQs(qsLeft), sources: (b.sources || []).filter(x => x !== n), lessons: (b.lessons || []).filter(l => !lids.includes('les:' + l.id)) }))) {
+      setSelIds(dropSel);
       notify(`اتحذف مصدر «${n}»`);
     }
     setDelSrc(null);
@@ -889,7 +1030,8 @@ function Library({ meta, subject, lib, mine, selIds, setSelIds, setOpts, commit,
         const seen = new Set();
         const qs = b.qs.map(x => (!x._sh && qSrc(x) === ren.old ? { ...x, bsrc: nn } : x))
           .filter(x => { const k = qSrc(x) + '\u0001' + x.page + '\u0001' + qKey(x); if (x._sh || !qKey(x)) return true; if (seen.has(k)) return false; seen.add(k); return true; });
-        return { ...b, qs: sortQs(qs), sources: [...new Set([...(b.sources || []).map(x => (x === ren.old ? nn : x)), nn])] };
+        const lessons = (b.lessons || []).map(l => (!l._sh && l.name && l.name !== l.source && (l.source || DEFAULT_SRC) === ren.old ? { ...l, source: nn } : l));
+        return { ...b, qs: sortQs(qs), lessons, sources: [...new Set([...(b.sources || []).map(x => (x === ren.old ? nn : x)), nn])] };
       });
       if (ok) {
         setSelIds(p => p.map(x => (x === 'src:' + ren.old ? 'src:' + nn : x)));
@@ -919,7 +1061,7 @@ function Library({ meta, subject, lib, mine, selIds, setSelIds, setOpts, commit,
         </div>
       ) : (
         <>
-          <p className="muted small">كل مصدر مستقل بصفحاته وأسئلته. افتح المصدر وهتلاقي صفحاته والبحث وإضافة الأسئلة وحذف الصفحات. المصدر بيتحدد وقت إضافة الملف، وعلّم على مصدر أو أكتر عشان تعمل منهم امتحان.</p>
+          <p className="muted small">كل مصدر مستقل بصفحاته وأسئلته. افتح المصدر وهتلاقي دروسه وصفحاته والبحث وإضافة الأسئلة وحذف الصفحات. علّم على مصدر أو درس أو أكتر عشان تعمل منهم امتحان.</p>
           <ul className="files">
             {bank && names.map(n => (
               <SourceSection key={n} name={n} bank={bank} lib={lib} own={own} selIds={selIds} setSelIds={setSelIds}

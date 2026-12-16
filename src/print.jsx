@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Modal, cx, AuthCtx } from './ui.jsx';
 import { LET } from './parser.js';
 import { subjectMeta } from './store.js';
-import { PaperHeader, PaperBody, PaperQuestion, toAr, gradeNameOf, orderedQs } from './paper.jsx';
+import { PaperHeader, PaperBody, PaperQuestion, toAr, gradeNameOf, orderedQs, fmtPaperDate } from './paper.jsx';
 
 /* ---------- ورقة الإجابة ---------- */
 const Bub = ({ l, on }) => <i className={cx('bb', on && 'on', l == null && 'sm')}>{l}</i>;
@@ -134,9 +134,8 @@ export function PrintDoc({ job }) {
     <div className="pd">
       {showPaper && (
         <table className="pd-tbl">
-          <thead><tr><td><div className="pd-run"><span>{job.name}</span><span>{[job.subject, job.grade].filter(Boolean).join(' · ')}</span></div></td></tr></thead>
           <tbody><tr><td>
-            <PaperHeader print name={job.name} subject={job.subject} grade={job.grade} count={job.qs.length} />
+            <PaperHeader print name={job.name} subject={job.subject} grade={job.grade} count={job.qs.length} date={fmtPaperDate(job.at)} />
             <div className={cx('pd-qs', job.cols === 2 && 'cols2')}>
               <PaperBody qs={job.qs} renderQ={(q, i) => <PaperQuestion key={i} q={q} i={i} print narrow={job.cols === 2} />} />
             </div>
@@ -162,7 +161,8 @@ export function PrintHost() {
   useEffect(() => {
     if (!job) return undefined;
     let dead = false;
-    const done = () => setJob(null);
+    let title0 = document.title;
+    const done = () => { document.title = title0; setJob(null); };
     (async () => {
       /* الخط مابيتحمّلش وهو مخفي على الشاشة، فبنطلبه صراحة قبل الطباعة */
       try { await Promise.all(['400', '600', '700'].map(w => document.fonts.load(w + ' 12pt "Noto Naskh Arabic"', 'أبجد'))); await document.fonts.ready; } catch { /* مش مشكلة */ }
@@ -174,9 +174,10 @@ export function PrintHost() {
       ]);
       if (dead) return;
       window.addEventListener('afterprint', done, { once: true });
+      title0 = document.title; document.title = '\u200b';
       window.print();
     })();
-    return () => { dead = true; window.removeEventListener('afterprint', done); };
+    return () => { dead = true; window.removeEventListener('afterprint', done); document.title = title0; };
   }, [job]);
   if (!job) return null;
   return createPortal(<div id="print-root" dir="rtl"><PrintDoc job={job} /></div>, document.body);

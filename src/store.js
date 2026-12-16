@@ -102,6 +102,9 @@ export const DEFAULT_SRC = 'كتاب الامتحان';
 export const qSrc = q => q.bsrc || DEFAULT_SRC;
 export const sourcesOf = bank => [...new Set([...((bank && bank.sources) || []), ...((bank && bank._shSrc) || [])])];
 /* كل المصادر: المسجّلة + أي مصدر ليه أسئلة */
+/* دروس المصدر: اسم + من صفحة وإلى صفحة جوه المصدر (الدروس اللي اسمها نفس اسم المصدر قديمة ومابتتعرضش) */
+export const lessonSrc = l => l.source || DEFAULT_SRC;
+export const lessonsOf = (bank, src) => ((bank && bank.lessons) || []).filter(l => l.name && l.name !== l.source && lessonSrc(l) === src);
 export const bankSources = bank => (bank ? [...new Set([...sourcesOf(bank), ...bank.qs.map(qSrc)])] : []);
 /* أسئلة المستخدم نفسه اللي من غير مصدر: بتتنقل لمصدر الدرس القديم اللي بيشملها أو للمصدر الافتراضي */
 export function withDefaultSource(bank) {
@@ -227,12 +230,15 @@ export function useSession(key, init) {
 export const orderSets = sets =>
   sets.map((s, i) => ({ s, i })).sort((a, b) => ((a.s.created || 0) - (b.s.created || 0)) || a.i - b.i).map(x => x.s);
 
-/* اللي اتحدد للامتحان: ملف كامل، أو مصدر (أو أكتر) من بنك الصفحات (معرّفه 'src:الاسم') */
+/* اللي اتحدد للامتحان: ملف كامل، أو مصدر (معرّفه 'src:الاسم')، أو درس جوه مصدر (معرّفه 'les:رقم')، وممكن أكتر من واحد */
 export function selEntries(sets, ids) {
   const out = [];
   orderSets(sets).forEach(s => {
     if (ids.includes(s.id)) out.push({ id: s.id, name: s.name, set: s, source: '' });
-    else if (s.bank) bankSources(s).forEach(n => { if (ids.includes('src:' + n)) out.push({ id: 'src:' + n, name: n, set: s, source: n }); });
+    else if (s.bank) {
+      bankSources(s).forEach(n => { if (ids.includes('src:' + n)) out.push({ id: 'src:' + n, name: n, set: s, source: n }); });
+      (s.lessons || []).forEach(l => { if (ids.includes('les:' + l.id)) out.push({ id: 'les:' + l.id, name: l.name, set: s, source: lessonSrc(l), lesson: l }); });
+    }
   });
   return out;
 }
@@ -242,6 +248,7 @@ export function combine(entries) {
   const seen = new Set();
   entries.forEach(e => e.set.qs.forEach((q, i) => {
     if (e.source && qSrc(q) !== e.source) return;
+    if (e.lesson && !inLesson(q, e.lesson)) return;
     const k = e.set.id + ':' + i;
     if (seen.has(k)) return; // درسين متداخلين مايكررووش السؤال
     seen.add(k);

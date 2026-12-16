@@ -19,7 +19,10 @@ export const orderedQs = qs => [...qs.filter(q => q.type === 'mcq'), ...qs.filte
 /* اختيارات قصيرة = عمودين جنب بعض زي الورقة الحقيقية */
 const compact = (q, narrow) => q.options.length <= 4 && q.options.every((o, k) => String(o || '').length <= (narrow ? 13 : 26) && !(q.optFigs && q.optFigs[k]));
 
-export function PaperHeader({ name, subject, grade, count, print }) {
+/* تاريخ الامتحان بيتكتب ضمن بيانات الامتحان (بدل ما يطلع في أعلى الصفحة) */
+export const fmtPaperDate = at => { try { return new Date(at || Date.now()).toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' }); } catch { return ''; } };
+
+export function PaperHeader({ name, subject, grade, count, print, date }) {
   return (
     <header className="ph">
       {!print && <div className="ph-bar">{[grade, subject].filter(Boolean).join(' · ')}</div>}
@@ -28,6 +31,7 @@ export function PaperHeader({ name, subject, grade, count, print }) {
         <span><b>المادة:</b>{subject}</span>
         {grade && <span><b>السنة الدراسية:</b>{grade}</span>}
         <span><b>عدد الأسئلة:</b>{toAr(count)}</span>
+        {date && <span><b>التاريخ:</b>{date}</span>}
       </div>
       {print && (
         <div className="ph-fill">
