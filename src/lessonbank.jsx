@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, Modal, cx } from './ui.jsx';
 import * as cloud from './cloud.js';
 import { useSession } from './store.js';
@@ -27,6 +27,8 @@ function ImportBank({ subject, lib, commit, notify }) {
   const [bank, setBank] = useState(null); /* {name, parsed} */
   const [figs, setFigs] = useState(null); /* {figs, skipped} */
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false); /* لسه بيقرا/بيصغّر ملفات الأشكال */
+  const autoFor = useRef(null); /* آخر (ملف أسئلة + أشكال) بدأ الرفع التلقائي عليهم، عشان مايكررش بعد فشل */
   const [status, setStatus] = useState(null); /* {kind:'work'|'ok'|'err', title, text, retry} */
 
   const pickJson = async e => {
@@ -39,12 +41,14 @@ function ImportBank({ subject, lib, commit, notify }) {
     const files = e.target.files;
     if (!files || !files.length) return;
     setStatus({ kind: 'work', title: 'بيتجهّز الأشكال…', text: 'بقرا الملفات وبصغّر أي صورة أكبر من الحد.' });
+    setReading(true);
     try {
       const r = await readFigureFiles(files);
       setFigs(p => ({ figs: { ...(p ? p.figs : {}), ...r.figs }, skipped: r.skipped }));
       if (r.failed && r.failed.length) setStatus({ kind: 'err', title: 'في أشكال مقدرتش أجهّزها', text: `الصور دي مقدرتش أصغّرها للحد المسموح: ${r.failed.join('، ')}. الباقي اتجهّز عادي.` });
       else setStatus(null);
     } catch { setStatus({ kind: 'err', title: 'مقدرتش أقرا ملفات الأشكال', text: 'جرّب تختارها تاني، أو تأكد إنها svg أو png أو jpg.' }); }
+    setReading(false);
   };
   /* إلغاء: بيقفل الرسالة وبيمسح اللي اتختار (الأسئلة والأشكال) عشان تبدأ من الأول */
   const cancel = () => { setStatus(null); setBank(null); setFigs(null); setReset(r => r + 1); };
@@ -76,13 +80,31 @@ function ImportBank({ subject, lib, commit, notify }) {
         setStatus({ kind: 'err', title: 'مقدرتش أحفظ الأسئلة', text: `${upN ? 'الأشكال اترفعت، بس ' : ''}المتصفح مش سامح بالحفظ على الجهاز. فضّي مساحة أو غيّر إعدادات الخصوصية وجرّب تاني.`, retry: true });
         setBusy(false); return;
       }
-      setStatus({ kind: 'ok', title: 'تم الاستيراد بنجاح', text: `${m.added} سؤال جديد${m.updated ? ` و${m.updated} اتحدّث` : ''}${upN ? ` · ${upN} شكل اترفع` : ''}` });
+      setStatus({
+        kind: 'ok', title: 'تم الاستيراد بنجاح',
+        lines: [
+          `${p.qs.length} سؤال: ${stats.mcq} اختياري · ${stats.essay} مقالي`,
+          `${stats.withFig} سؤال له شكل`,
+          `${m.added} سؤال جديد${m.updated ? ` · ${m.updated} اتحدّث` : ''}`,
+          ...(upN ? [`${upN} شكل اترفع على Firebase`] : []),
+        ],
+      });
       setBank(null); setFigs(null); setReset(r => r + 1);
     } catch (e) {
       setStatus({ kind: 'err', title: 'الرفع فشل', text: errText(e), retry: true });
     }
     setBusy(false);
   };
+
+  /* الرفع بيبدأ لوحده أول ما ملف الأسئلة والأشكال يجهزوا، بس لو مفيش مشاكل (أشكال ناقصة أو أسئلة هتتخطى): غير كده بنسيب الزر عشان تشوفي التحذير الأول */
+  useEffect(() => {
+    if (!ok || !figs || !stats || busy || reading || (status && status.kind === 'err')) return;
+    if (!Object.keys(figs.figs).length || stats.missing.length || p.problems.length) return;
+    if (autoFor.current && autoFor.current.bank === bank && autoFor.current.figs === figs) return;
+    autoFor.current = { bank, figs };
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ok, bank, figs, stats, busy, reading, status]);
 
   return (
     <section className="card lb-import">
@@ -128,6 +150,7 @@ function ImportBank({ subject, lib, commit, notify }) {
         <div className={cx('diag', status.kind === 'err' && 'err', status.kind === 'ok' && 'ok')} role={status.kind === 'err' ? 'alert' : 'status'}>
           <p><b>{status.title}</b></p>
           {status.text && <p>{status.text}</p>}
+          {status.lines && status.lines.map((l, i) => <p key={i}>{l}</p>)}
           {status.kind === 'err' && (
             <div className="save-row" style={{ marginTop: 10, paddingTop: 0, border: 0 }}>
               {status.retry && <button type="button" className="btn primary sm" onClick={run} disabled={busy}>إعادة المحاولة</button>}
