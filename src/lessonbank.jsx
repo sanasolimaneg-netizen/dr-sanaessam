@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Icon, Modal, cx } from './ui.jsx';
+import * as cloud from './cloud.js';
 import { useSession } from './store.js';
 import { parseBank, readFigureFiles } from './bankjson.js';
 import { useFigs, uploadFigures } from './figs.js';
@@ -11,6 +12,12 @@ const cmpKey = (a, b) => {
   for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
   return String(a.key).localeCompare(String(b.key));
 };
+/* رسالة عربي من الموقع نفسه: أخطاء Firebase بتتترجم، وأي رسالة إنجليزي خام بتتبدّل برسالة عامة */
+const errText = e => {
+  if (e && e.code) return cloud.friendlyError(e);
+  const m = e && e.message;
+  return m && /[\u0600-\u06FF]/.test(m) ? m : 'حصلت مشكلة في الرفع، جرّب تاني.';
+};
 const readJson = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsText(f); });
 
 /* ---------- استيراد بنك دروس (للمالك) ---------- */
@@ -20,23 +27,27 @@ function ImportBank({ subject, lib, commit, notify }) {
   const [bank, setBank] = useState(null); /* {name, parsed} */
   const [figs, setFigs] = useState(null); /* {figs, skipped} */
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const [status, setStatus] = useState(null); /* {kind:'work'|'ok'|'err', title, text, retry} */
 
   const pickJson = async e => {
     const f = e.target.files && e.target.files[0];
-    setErr('');
+    setStatus(null);
     if (!f) { setBank(null); return; }
     try { setBank({ name: f.name, parsed: parseBank(await readJson(f)) }); } catch { setBank({ name: f.name, parsed: { error: 'مقدرتش أقرا الملف.' } }); }
   };
   const pickFigs = async e => {
-    setErr('');
     const files = e.target.files;
     if (!files || !files.length) return;
+    setStatus({ kind: 'work', title: 'بيتجهّز الأشكال…', text: 'بقرا الملفات وبصغّر أي صورة أكبر من الحد.' });
     try {
       const r = await readFigureFiles(files);
       setFigs(p => ({ figs: { ...(p ? p.figs : {}), ...r.figs }, skipped: r.skipped }));
-    } catch { setErr('مقدرتش أقرا ملفات الأشكال.'); }
+      if (r.failed && r.failed.length) setStatus({ kind: 'err', title: 'في أشكال مقدرتش أجهّزها', text: `الصور دي مقدرتش أصغّرها للحد المسموح: ${r.failed.join('، ')}. الباقي اتجهّز عادي.` });
+      else setStatus(null);
+    } catch { setStatus({ kind: 'err', title: 'مقدرتش أقرا ملفات الأشكال', text: 'جرّب تختارها تاني، أو تأكد إنها svg أو png أو jpg.' }); }
   };
+  /* إلغاء: بيقفل الرسالة وبيمسح اللي اتختار (الأسئلة والأشكال) عشان تبدأ من الأول */
+  const cancel = () => { setStatus(null); setBank(null); setFigs(null); setReset(r => r + 1); };
 
   const p = bank && bank.parsed;
   const ok = p && !p.error;
@@ -52,16 +63,23 @@ function ImportBank({ subject, lib, commit, notify }) {
 
   const run = async () => {
     if (!ok || busy) return;
-    setBusy(true); setErr('');
+    setBusy(true);
     try {
       let upN = 0;
-      if (figs && Object.keys(figs.figs).length) { await uploadFigures(figs.figs); upN = Object.keys(figs.figs).length; }
+      if (figs && Object.keys(figs.figs).length) {
+        setStatus({ kind: 'work', title: 'بيترفع…', text: `بيترفع ${Object.keys(figs.figs).length} شكل على Firebase، متقفلش الصفحة.` });
+        await uploadFigures(figs.figs); upN = Object.keys(figs.figs).length;
+      }
+      setStatus({ kind: 'work', title: 'بيتحفظ…', text: 'بحفظ الأسئلة.' });
       const m = mergeLessonBank(lib, subject, p);
-      if (!commit(m.lib)) { setBusy(false); return; }
-      notify(`تم الاستيراد: ${m.added} سؤال جديد${m.updated ? ` و${m.updated} اتحدّث` : ''}${upN ? ` · ${upN} شكل اترفع` : ''}`);
+      if (!commit(m.lib)) {
+        setStatus({ kind: 'err', title: 'مقدرتش أحفظ الأسئلة', text: `${upN ? 'الأشكال اترفعت، بس ' : ''}المتصفح مش سامح بالحفظ على الجهاز. فضّي مساحة أو غيّر إعدادات الخصوصية وجرّب تاني.`, retry: true });
+        setBusy(false); return;
+      }
+      setStatus({ kind: 'ok', title: 'تم الاستيراد بنجاح', text: `${m.added} سؤال جديد${m.updated ? ` و${m.updated} اتحدّث` : ''}${upN ? ` · ${upN} شكل اترفع` : ''}` });
       setBank(null); setFigs(null); setReset(r => r + 1);
     } catch (e) {
-      setErr((e && e.message) || 'حصلت مشكلة في الرفع، جرّب تاني.');
+      setStatus({ kind: 'err', title: 'الرفع فشل', text: errText(e), retry: true });
     }
     setBusy(false);
   };
@@ -83,8 +101,8 @@ function ImportBank({ subject, lib, commit, notify }) {
           <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> اختيار فولدر الأشكال
             <input id="lbFigs" type="file" webkitdirectory="" directory="" multiple onChange={pickFigs} />
           </label>
-          <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> أو اختيار ملفات أشكال (svg / png)
-            <input type="file" accept=".svg,.png,image/svg+xml,image/png" multiple onChange={pickFigs} />
+          <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> أو اختيار ملفات أشكال (svg / png / jpg)
+            <input type="file" accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg" multiple onChange={pickFigs} />
           </label>
           {figs && <span className="muted small">{Object.keys(figs.figs).length} شكل جاهز للرفع{figs.skipped ? ` · ${figs.skipped} ملف تاني اتجاهل` : ''}</span>}
         </div>
@@ -106,7 +124,23 @@ function ImportBank({ subject, lib, commit, notify }) {
           {!stats.missing.length && !p.problems.length && <p>كل حاجة جاهزة للاستيراد.</p>}
         </div>
       )}
-      {err && <div className="diag err" role="alert"><p>{err}</p></div>}
+      {status && (
+        <div className={cx('diag', status.kind === 'err' && 'err', status.kind === 'ok' && 'ok')} role={status.kind === 'err' ? 'alert' : 'status'}>
+          <p><b>{status.title}</b></p>
+          {status.text && <p>{status.text}</p>}
+          {status.kind === 'err' && (
+            <div className="save-row" style={{ marginTop: 10, paddingTop: 0, border: 0 }}>
+              {status.retry && <button type="button" className="btn primary sm" onClick={run} disabled={busy}>إعادة المحاولة</button>}
+              <button type="button" className="btn ghost sm" onClick={cancel}>إلغاء</button>
+            </div>
+          )}
+          {status.kind === 'ok' && (
+            <div className="save-row" style={{ marginTop: 10, paddingTop: 0, border: 0 }}>
+              <button type="button" className="btn ghost sm" onClick={() => setStatus(null)}>تمام</button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="save-row">
         <button className="btn primary lg" onClick={run} disabled={!ok || busy}>
           <Icon name="check" size={18} /> {busy ? 'بيتم الاستيراد…' : 'استيراد'}

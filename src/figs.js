@@ -66,7 +66,7 @@ export function figSrc(content) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(content);
 }
 
-const LIMIT = 700000;
+const LIMIT = 950000; /* حد مستند Firestore 1MB (1,048,576 بايت)، والباقي هامش أمان */
 const bytes = s => new TextEncoder().encode(s).length;
 
 /* رفع أشكال جديدة (بتتدمج مع الموجود، والنفس الاسم بيتبدل) */
@@ -78,7 +78,7 @@ export async function uploadFigures(entries) {
   let cur = {}; let size = 0;
   Object.keys(merged).sort().forEach(k => {
     const n = bytes(k) + bytes(merged[k]) + 16;
-    if (n > LIMIT) throw new Error(`الشكل «${k}» حجمه كبير (${Math.round(n / 1024)}KB). الحد الأقصى حوالي 680KB.`);
+    if (n > LIMIT) throw new Error(`الشكل «${k}» حجمه كبير (${Math.round(n / 1024)}KB). الحد الأقصى حوالي ${Math.round(LIMIT / 1024)}KB.`);
     if (size + n > LIMIT && Object.keys(cur).length) { chunks.push(cur); cur = {}; size = 0; }
     cur[k] = merged[k]; size += n;
   });

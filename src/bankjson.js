@@ -1,4 +1,4 @@
-/* استيراد بنك الدروس: ملف JSON (الأسئلة) + ملفات الأشكال (SVG أو PNG).
+/* استيراد بنك الدروس: ملف JSON (الأسئلة) + ملفات الأشكال (SVG أو PNG أو JPEG).
    صيغة الملف (bank-v1):
    { "format":"bank-v1",
      "lessons":[{"key":"1-2","name":"توصيل المقاومات","chapter":"الفصل الأول","from":35,"to":61}],
@@ -9,7 +9,7 @@
 
 const LETTERS = { 'أ': 0, 'ا': 0, 'ب': 1, 'ج': 2, 'د': 3, A: 0, B: 1, C: 2, D: 3, a: 0, b: 1, c: 2, d: 3 };
 const str = v => (v == null ? '' : String(v).trim());
-const figId = v => { const s = str(v).replace(/\.(svg|png)$/i, ''); return s || null; };
+const figId = v => { const s = str(v).replace(/\.(svg|png|jpe?g)$/i, ''); return s || null; };
 
 export function parseBank(text) {
   let j;
@@ -78,16 +78,50 @@ export function cleanSvg(txt) {
 const readText = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsText(f); });
 const readUrl = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
 
-/* ملفات الأشكال المختارة (فولدر أو ملفات) → { الاسم_بدون_الامتداد: محتوى }. لو فيه SVG وPNG بنفس الاسم بناخد الـSVG */
-export async function readFigureFiles(files) {
-  const list = Array.from(files || []).filter(f => /\.(svg|png)$/i.test(f.name));
-  const out = {};
-  const png = {};
-  for (const f of list) {
-    const id = f.name.replace(/\.(svg|png)$/i, '');
-    if (/\.svg$/i.test(f.name)) out[id] = cleanSvg(await readText(f));
-    else png[id] = f;
+/* ضغط الصور الكبيرة وقت الرفع: لو الصورة (PNG/JPEG) داخل الحد بنسيبها زي ما هي من غير أي تعديل.
+   لو أكبر، بنحوّلها JPEG بجودة عالية (بنبدأ من 95% وننزل لحد 85% بالكتير) على خلفية بيضاء،
+   ولو لسه كبيرة بنصغّر الأبعاد شوية (مش الجودة). الحد هنا (900KB) أقل من حد figs.js (950000) بهامش أمان. */
+const FIG_TARGET = 900 * 1024; /* بنفس مقياس الموقع (حجم الـdata URL بالـKB) */
+const QUALITIES = [0.95, 0.92, 0.9, 0.88, 0.85];
+const loadImg = url => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('img')); i.src = url; });
+
+async function fitRaster(url) {
+  if (url.length <= FIG_TARGET) return url;
+  const img = await loadImg(url);
+  const W = img.naturalWidth || img.width;
+  const H = img.naturalHeight || img.height;
+  let scale = 1;
+  for (let round = 0; round < 8; round++) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(W * scale));
+    c.height = Math.max(1, Math.round(H * scale));
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); /* الأشكال بتتعرض على أبيض، والشفافية في JPEG بتطلع سودا */
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, c.width, c.height);
+    for (const q of QUALITIES) {
+      const out = c.toDataURL('image/jpeg', q);
+      if (out.length <= FIG_TARGET) return out;
+    }
+    scale *= 0.9;
   }
-  for (const id of Object.keys(png)) if (!(id in out)) out[id] = await readUrl(png[id]);
-  return { figs: out, skipped: Array.from(files || []).length - list.length };
+  throw new Error('مقدرتش أصغّر الصورة للحد المسموح');
+}
+
+/* ملفات الأشكال المختارة (فولدر أو ملفات) → { الاسم_بدون_الامتداد: محتوى }. لو فيه SVG وصورة بنفس الاسم بناخد الـSVG */
+export async function readFigureFiles(files) {
+  const list = Array.from(files || []).filter(f => /\.(svg|png|jpe?g)$/i.test(f.name));
+  const out = {};
+  const raster = {};
+  for (const f of list) {
+    const id = f.name.replace(/\.(svg|png|jpe?g)$/i, '');
+    if (/\.svg$/i.test(f.name)) out[id] = cleanSvg(await readText(f));
+    else if (!(id in raster) || /\.png$/i.test(f.name)) raster[id] = f;
+  }
+  const failed = [];
+  for (const id of Object.keys(raster)) {
+    if (id in out) continue;
+    try { out[id] = await fitRaster(await readUrl(raster[id])); } catch { failed.push(id); }
+  }
+  return { figs: out, skipped: Array.from(files || []).length - list.length, failed };
 }
