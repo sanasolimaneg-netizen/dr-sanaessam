@@ -335,8 +335,8 @@ const MSG = {
   'auth/operation-not-allowed': 'طريقة الدخول دي مش مفعّلة في Firebase (Authentication ← Sign-in method).',
   'permission-denied': 'مفيش صلاحية للقراءة/الكتابة: تأكد من تفعيل Firestore ولصق قواعد الحماية (firestore.rules).',
   unavailable: 'مفيش اتصال بقاعدة البيانات، تأكد من النت.',
-  'resource-exhausted': 'حجم الأشكال المرفوعة كبير أو الحصة المجانية في Firebase خلصت. جرّب ترفع أشكال أقل في المرة الواحدة.',
-  'invalid-argument': 'حجم الأشكال أكبر من المسموح في طلب واحد على Firebase. ارفع الأشكال على دفعات أصغر.',
+  'resource-exhausted': 'حجم الأشكال المرفوعة كبير أو الحصة المجانية على السيرفر خلصت. جرّب ترفع أشكال أقل في المرة الواحدة.',
+  'invalid-argument': 'حجم الأشكال أكبر من المسموح في طلب واحد. ارفع الأشكال على دفعات أصغر.',
   'deadline-exceeded': 'الرفع أخد وقت طويل والنت ضعيف. جرّب تاني.',
 };
 export const friendlyError = e => {

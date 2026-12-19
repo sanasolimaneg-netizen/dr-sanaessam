@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Icon, Modal, cx } from './ui.jsx';
 import * as cloud from './cloud.js';
 import { useSession } from './store.js';
@@ -12,7 +12,7 @@ const cmpKey = (a, b) => {
   for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
   return String(a.key).localeCompare(String(b.key));
 };
-/* رسالة عربي من الموقع نفسه: أخطاء Firebase بتتترجم، وأي رسالة إنجليزي خام بتتبدّل برسالة عامة */
+/* رسالة عربي من الموقع نفسه: أخطاء السيرفر بتتترجم، وأي رسالة إنجليزي خام بتتبدّل برسالة عامة */
 const errText = e => {
   if (e && e.code) return cloud.friendlyError(e);
   const m = e && e.message;
@@ -28,7 +28,6 @@ function ImportBank({ subject, lib, commit, notify }) {
   const [figs, setFigs] = useState(null); /* {figs, skipped} */
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false); /* لسه بيقرا/بيصغّر ملفات الأشكال */
-  const autoFor = useRef(null); /* آخر (ملف أسئلة + أشكال) بدأ الرفع التلقائي عليهم، عشان مايكررش بعد فشل */
   const [status, setStatus] = useState(null); /* {kind:'work'|'ok'|'err', title, text, retry} */
 
   const pickJson = async e => {
@@ -71,7 +70,7 @@ function ImportBank({ subject, lib, commit, notify }) {
     try {
       let upN = 0;
       if (figs && Object.keys(figs.figs).length) {
-        setStatus({ kind: 'work', title: 'بيترفع…', text: `بيترفع ${Object.keys(figs.figs).length} شكل على Firebase، متقفلش الصفحة.` });
+        setStatus({ kind: 'work', title: 'بيترفع…', text: `بيترفع ${Object.keys(figs.figs).length} شكل، متقفلش الصفحة.` });
         await uploadFigures(figs.figs); upN = Object.keys(figs.figs).length;
       }
       setStatus({ kind: 'work', title: 'بيتحفظ…', text: 'بحفظ الأسئلة.' });
@@ -83,10 +82,13 @@ function ImportBank({ subject, lib, commit, notify }) {
       setStatus({
         kind: 'ok', title: 'تم الاستيراد بنجاح',
         lines: [
-          `${p.qs.length} سؤال: ${stats.mcq} اختياري · ${stats.essay} مقالي`,
-          `${stats.withFig} سؤال له شكل`,
-          `${m.added} سؤال جديد${m.updated ? ` · ${m.updated} اتحدّث` : ''}`,
-          ...(upN ? [`${upN} شكل اترفع على Firebase`] : []),
+          `${p.qs.length} سؤال`,
+          `${stats.mcq} اختياري`,
+          `${stats.essay} مقالي`,
+          `${stats.withFig} له شكل`,
+          `${m.added} جديد`,
+          ...(m.updated ? [`${m.updated} اتحدّث`] : []),
+          ...(upN ? [`${upN} شكل اترفع`] : []),
         ],
       });
       setBank(null); setFigs(null); setReset(r => r + 1);
@@ -96,20 +98,10 @@ function ImportBank({ subject, lib, commit, notify }) {
     setBusy(false);
   };
 
-  /* الرفع بيبدأ لوحده أول ما ملف الأسئلة والأشكال يجهزوا، بس لو مفيش مشاكل (أشكال ناقصة أو أسئلة هتتخطى): غير كده بنسيب الزر عشان تشوفي التحذير الأول */
-  useEffect(() => {
-    if (!ok || !figs || !stats || busy || reading || (status && status.kind === 'err')) return;
-    if (!Object.keys(figs.figs).length || stats.missing.length || p.problems.length) return;
-    if (autoFor.current && autoFor.current.bank === bank && autoFor.current.figs === figs) return;
-    autoFor.current = { bank, figs };
-    run();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ok, bank, figs, stats, busy, reading, status]);
-
   return (
     <section className="card lb-import">
       <h2 className="lb-h">استيراد بنك دروس</h2>
-      <p className="muted small">ارفع ملف الأسئلة (JSON) وفولدر الأشكال اللي اتسلّموا مع الدفعة. الأسئلة بتتحفظ بالدرس مش بالصفحة، والأشكال بتتخزن على Firebase وبتظهر لكل المستخدمين جوه الأسئلة. لو الدفعة اتستوردت قبل كده، الأسئلة بنفس الأرقام بتتحدّث ومابتتكررش.</p>
+      <p className="muted small">ارفع ملف الأسئلة (JSON) وفولدر الأشكال اللي اتسلّموا مع الدفعة. الأسئلة بتتحفظ بالدرس مش بالصفحة، والأشكال بتتخزن أونلاين وبتظهر لكل المستخدمين جوه الأسئلة. لو الدفعة اتستوردت قبل كده، الأسئلة بنفس الأرقام بتتحدّث ومابتتكررش.</p>
       <div className="grid2" key={reset}>
         <div className="field">
           <label htmlFor="lbJson">ملف الأسئلة</label>
@@ -150,7 +142,7 @@ function ImportBank({ subject, lib, commit, notify }) {
         <div className={cx('diag', status.kind === 'err' && 'err', status.kind === 'ok' && 'ok')} role={status.kind === 'err' ? 'alert' : 'status'}>
           <p><b>{status.title}</b></p>
           {status.text && <p>{status.text}</p>}
-          {status.lines && status.lines.map((l, i) => <p key={i}>{l}</p>)}
+          {status.lines && <div className="chips" style={{ marginTop: 8 }}>{status.lines.map((l, i) => <span className="chip" key={i}>{l}</span>)}</div>}
           {status.kind === 'err' && (
             <div className="save-row" style={{ marginTop: 10, paddingTop: 0, border: 0 }}>
               {status.retry && <button type="button" className="btn primary sm" onClick={run} disabled={busy}>إعادة المحاولة</button>}
@@ -267,7 +259,7 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
             <button className="btn ghost" onClick={() => setDel(null)} data-autofocus>إلغاء</button>
             <button className="btn danger-solid" onClick={() => { commitLib(removeLesson(lib, subject, del.key)); setDel(null); }}>حذف</button>
           </>}>
-          <p>هيتحذف درس «{del.name}» بكل أسئلته ({del.mcq + del.essay}) من البنك. الامتحانات اللي اتعملت قبل كده مش هتتأثر. الأشكال المرفوعة بتفضل على Firebase.</p>
+          <p>هيتحذف درس «{del.name}» بكل أسئلته ({del.mcq + del.essay}) من البنك. الامتحانات اللي اتعملت قبل كده مش هتتأثر. الأشكال المرفوعة بتفضل مخزّنة.</p>
         </Modal>
       )}
     </section>
