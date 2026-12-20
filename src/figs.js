@@ -41,7 +41,7 @@ export function ensureFigs(force) {
       const m = await figuresMeta();
       if (!m) { map = {}; meta = null; await idbSet('data', { v: 0, map: {} }); }
       else if (!local || local.v !== m.v || force) {
-        map = await figuresLoadAll(); meta = m;
+        map = await figuresLoadAll(m); meta = m;
         await idbSet('data', { v: m.v, map });
       } else meta = m;
       status = 'ready';
@@ -70,22 +70,22 @@ const LIMIT = 950000; /* حد مستند Firestore 1MB (1,048,576 بايت)، و
 const bytes = s => new TextEncoder().encode(s).length;
 
 /* رفع أشكال جديدة (بتتدمج مع الموجود، والنفس الاسم بيتبدل) */
-export async function uploadFigures(entries) {
+export async function uploadFigures(entries, onProgress) {
   await ensureFigs();
   if (status === 'err') throw new Error('مقدرتش أحمّل الأشكال الموجودة، جرّب تاني بعد ما النت يثبت');
   const merged = { ...map, ...entries };
-  const chunks = [];
+  const chunks = []; const sizes = [];
   let cur = {}; let size = 0;
   Object.keys(merged).sort().forEach(k => {
     const n = bytes(k) + bytes(merged[k]) + 16;
     if (n > LIMIT) throw new Error(`الشكل «${k}» حجمه كبير (${Math.round(n / 1024)}KB). الحد الأقصى حوالي ${Math.round(LIMIT / 1024)}KB.`);
-    if (size + n > LIMIT && Object.keys(cur).length) { chunks.push(cur); cur = {}; size = 0; }
+    if (size + n > LIMIT && Object.keys(cur).length) { chunks.push(cur); sizes.push(size); cur = {}; size = 0; }
     cur[k] = merged[k]; size += n;
   });
-  if (Object.keys(cur).length) chunks.push(cur);
-  const next = { v: Date.now(), n: chunks.length, count: Object.keys(merged).length };
+  if (Object.keys(cur).length) { chunks.push(cur); sizes.push(size); }
+  const next = { v: Date.now(), n: chunks.length, count: Object.keys(merged).length, fmt: 2 };
   const fresh = await figuresMeta(); /* عدد المستندات القديمة من السيرفر نفسه عشان الزايد يتمسح */
-  await figuresWriteAll(chunks, (fresh && fresh.n) || 0, next);
+  await figuresWriteAll(chunks, sizes, fresh, next, onProgress);
   map = merged; meta = next;
   await idbSet('data', { v: next.v, map });
   emit();

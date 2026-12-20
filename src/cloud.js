@@ -76,24 +76,46 @@ const adapter = {
 let current = null;
 let errHandler = () => {};
 /* ---------- الأشكال (figures/*) ----------
-   الأشكال بتتخزن مجمّعة في مستندات (c0000, c0001…) كل واحد تحت ~700KB، ومعاها مستند _meta فيه رقم النسخة.
+   الأشكال بتتخزن مجمّعة في مستندات (كل واحد تحت ~950KB)، ومعاها مستند _meta فيه رقم النسخة (v) وعدد المستندات (n).
+   النظام الجديد (fmt 2): كل رفعة ليها مستندات بإسم v<النسخة>_0000… بتتكتب على دفعات، ومستند _meta بيتبدّل آخر حاجة،
+   فلو الرفع وقف في النص النسخة القديمة تفضل سليمة. النظام القديم كان c0000… وبيتقرا عادي.
    المالك بس يكتب، وأي مستخدم مفعّل يقرا. */
+const figDocIds = m => (!m ? [] : Array.from({ length: m.n || 0 }, (_, k) => (m.fmt === 2 ? `v${m.v}_${pad(k)}` : `c${pad(k)}`)));
+const BATCH_BYTES = 6 * 1024 * 1024; /* حد الطلب الواحد في Firestore حوالي 10MB، فبنسيب هامش */
 export async function figuresMeta() {
   const s = await getDoc(doc(db, 'figures', '_meta'));
   return s.exists() ? s.data() : null;
 }
-export async function figuresLoadAll() {
-  const snap = await getDocs(collection(db, 'figures'));
+export async function figuresLoadAll(m) {
+  const snaps = await Promise.all(figDocIds(m).map(id => getDoc(doc(db, 'figures', id))));
   const map = {};
-  snap.docs.filter(d => d.id !== '_meta').sort((a, b) => (a.id < b.id ? -1 : 1)).forEach(d => Object.assign(map, d.data().items || {}));
+  snaps.forEach(sn => { if (sn.exists()) Object.assign(map, sn.data().items || {}); });
   return map;
 }
-export async function figuresWriteAll(chunks, oldN, meta) {
-  const b = writeBatch(db);
-  chunks.forEach((items, k) => b.set(doc(db, 'figures', 'c' + pad(k)), { items }));
-  for (let k = chunks.length; k < oldN; k++) b.delete(doc(db, 'figures', 'c' + pad(k)));
-  b.set(doc(db, 'figures', '_meta'), meta);
-  await b.commit();
+/* chunks: مصفوفة أشكال متقسمة، sizes: حجم كل جزء بالبايت، oldMeta: _meta القديم (عشان نمسح مستنداته بعد النجاح) */
+export async function figuresWriteAll(chunks, sizes, oldMeta, meta, onProgress) {
+  const groups = [];
+  let cur = []; let curSize = 0;
+  chunks.forEach((_, k) => {
+    if (cur.length && curSize + sizes[k] > BATCH_BYTES) { groups.push(cur); cur = []; curSize = 0; }
+    cur.push(k); curSize += sizes[k];
+  });
+  if (cur.length) groups.push(cur);
+  for (let i = 0; i < groups.length; i++) {
+    if (onProgress) onProgress(i + 1, groups.length);
+    const b = writeBatch(db);
+    groups[i].forEach(k => b.set(doc(db, 'figures', `v${meta.v}_${pad(k)}`), { items: chunks[k] }));
+    await b.commit();
+  }
+  await setDoc(doc(db, 'figures', '_meta'), { ...meta, fmt: 2 }); /* التبديل للنسخة الجديدة */
+  try { /* تنضيف المستندات القديمة: لو فشل مش مشكلة، النسخة الجديدة شغالة ومحدش بيقراهم */
+    const old = figDocIds(oldMeta);
+    for (let i = 0; i < old.length; i += 400) {
+      const b = writeBatch(db);
+      old.slice(i, i + 400).forEach(id => b.delete(doc(db, 'figures', id)));
+      await b.commit();
+    }
+  } catch { /* تجاهل */ }
 }
 
 export const onSyncError = fn => { errHandler = fn; };

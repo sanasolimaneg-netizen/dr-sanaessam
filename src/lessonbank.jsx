@@ -71,7 +71,9 @@ function ImportBank({ subject, lib, commit, notify }) {
       let upN = 0;
       if (figs && Object.keys(figs.figs).length) {
         setStatus({ kind: 'work', title: 'بيترفع…', text: `بيترفع ${Object.keys(figs.figs).length} شكل، متقفلش الصفحة.` });
-        await uploadFigures(figs.figs); upN = Object.keys(figs.figs).length;
+        const total = Object.keys(figs.figs).length;
+        await uploadFigures(figs.figs, (i, n) => setStatus({ kind: 'work', title: 'بيترفع…', text: `بيترفع ${total} شكل${n > 1 ? ` (دفعة ${i} من ${n})` : ''}، متقفلش الصفحة.` }));
+        upN = total;
       }
       setStatus({ kind: 'work', title: 'بيتحفظ…', text: 'بحفظ الأسئلة.' });
       const m = mergeLessonBank(lib, subject, p);
