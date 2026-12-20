@@ -103,7 +103,7 @@ function ImportBank({ subject, lib, commit, notify }) {
   return (
     <section className="card lb-import">
       <h2 className="lb-h">استيراد بنك دروس</h2>
-      <p className="muted small">ارفع ملف الأسئلة (JSON) وفولدر الأشكال اللي اتسلّموا مع الدفعة. الأسئلة بتتحفظ بالدرس مش بالصفحة، والأشكال بتتخزن أونلاين وبتظهر لكل المستخدمين جوه الأسئلة. لو الدفعة اتستوردت قبل كده، الأسئلة بنفس الأرقام بتتحدّث ومابتتكررش.</p>
+      <p className="muted small">ارفع ملف الأسئلة (JSON) وفولدر الصور أو ملف الصور اللي اتسلّموا مع الدفعة. الأسئلة بتتحفظ بالدرس مش بالصفحة، والأشكال بتتخزن أونلاين وبتظهر لكل المستخدمين جوه الأسئلة. لو الدفعة اتستوردت قبل كده، الأسئلة بنفس الأرقام بتتحدّث ومابتتكررش.</p>
       <div className="grid2" key={reset}>
         <div className="field">
           <label htmlFor="lbJson">ملف الأسئلة</label>
@@ -113,13 +113,15 @@ function ImportBank({ subject, lib, commit, notify }) {
           {bank && <span className="muted small">{bank.name}</span>}
         </div>
         <div className="field">
-          <label htmlFor="lbFigs">فولدر الأشكال</label>
-          <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> اختيار فولدر الأشكال
-            <input id="lbFigs" type="file" webkitdirectory="" directory="" multiple onChange={pickFigs} />
-          </label>
-          <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> أو اختيار ملفات أشكال (svg / png / jpg)
-            <input type="file" accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg" multiple onChange={pickFigs} />
-          </label>
+          <label>الصور</label>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> فولدر الصور
+              <input type="file" webkitdirectory="" directory="" multiple onChange={pickFigs} />
+            </label>
+            <label className="btn ghost sm filebtn"><Icon name="upload" size={16} /> ملف الصور
+              <input type="file" accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg" multiple onChange={pickFigs} />
+            </label>
+          </div>
           {figs && <span className="muted small">{Object.keys(figs.figs).length} شكل جاهز للرفع{figs.skipped ? ` · ${figs.skipped} ملف تاني اتجاهل` : ''}</span>}
         </div>
       </div>
@@ -134,8 +136,8 @@ function ImportBank({ subject, lib, commit, notify }) {
             <span className="chip"><b>{p.lessons.length}</b> درس</span>
             <span className="chip"><b>{stats.withFig}</b> سؤال بشكل</span>
           </div>
-          {stats.missing.length > 0 && <p>ناقص {stats.missing.length} شكل مش في الفولدر ولا مرفوع قبل كده ({stats.missing.slice(0, 6).join('، ')}{stats.missing.length > 6 ? '…' : ''}). الأسئلة دي هتظهر من غير شكل لحد ما ترفعيه.</p>}
-          {stats.extra > 0 && <p>{stats.extra} شكل في الفولدر مفيش سؤال في الملف بيشاور عليه، وهيترفع برضه.</p>}
+          {stats.missing.length > 0 && <p>ناقص {stats.missing.length} شكل مش في ملف الصور ولا مرفوع قبل كده ({stats.missing.slice(0, 6).join('، ')}{stats.missing.length > 6 ? '…' : ''}). الأسئلة دي هتظهر من غير شكل لحد ما ترفعيه.</p>}
+          {stats.extra > 0 && <p>{stats.extra} شكل في ملف الصور مفيش سؤال في الملف بيشاور عليه، وهيترفع برضه.</p>}
           {p.problems.length > 0 && <p>{p.problems.length} سؤال مش هيتستورد: {p.problems.slice(0, 4).join(' · ')}{p.problems.length > 4 ? '…' : ''}</p>}
           {!stats.missing.length && !p.problems.length && <p>كل حاجة جاهزة للاستيراد.</p>}
         </div>
