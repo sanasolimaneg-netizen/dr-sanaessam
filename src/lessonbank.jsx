@@ -1,3 +1,4 @@
+import { Preview } from './examkit.jsx';
 import React, { useMemo, useState } from 'react';
 import { Icon, Modal, cx } from './ui.jsx';
 import * as cloud from './cloud.js';
@@ -179,11 +180,13 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
   const used = useMemo(() => usage(exams), [exams]);
   const [name, setName] = useState('');
   const [del, setDel] = useState(null);
+  const [list, setList] = useState(null);
+  const [type, setType] = useState('all');
   const keys = rows.map(r => r.key).filter(k => o.keys.includes(k));
   const cats = o.cats.length ? o.cats : CATS;
   const qs = (bank && bank.qs) || [];
   const avail = (k, c) => qs.filter(q => (k ? q.lesson === k : keys.includes(q.lesson)) && c.includes(catOf(q)));
-  const plan = useMemo(() => planCats(bank || { qs: [] }, { ...o, keys }, used), [bank, used, JSON.stringify(o)]);
+  const plan = useMemo(() => planCats({ qs: type === 'all' ? qs : qs.filter(q => q.type === type) }, { ...o, keys }, used), [bank, type, used, JSON.stringify(o)]);
   const flip = (list, v) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
   const set = p => setO({ ...o, ...p });
   const num = v => (v === '' ? '' : Math.max(0, Math.min(500, parseInt(v, 10) || 0)));
@@ -191,6 +194,9 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
   const title = r => [r.chapter, r.from ? `ص${r.from}${r.to ? '–' + r.to : ''}` : ''].filter(Boolean).join('، ');
 
   if (!rows.length) return <section className="card"><p className="muted">مفيش دروس في البنك لسه.</p></section>;
+  if (list) return <Preview list={list} pool={qs.filter(q => cats.includes(catOf(q)))} onChange={setList} onBack={() => setList(null)}
+    same={(a, b) => a.lesson === b.lesson && a.type === b.type && catOf(a) === catOf(b)}
+    onCreate={() => { if (onCreate(name, buildExam(list, o.shuffleOpts))) { setList(null); setName(''); } }} />;
   return (
     <div className="xb">
       <div className="xb-main">
@@ -234,6 +240,7 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
         <aside className="card xb-side">
           <h2 className="lb-h">٣. عدد الأسئلة</h2>
           <label className="field">الإجمالي<input type="number" min="0" value={o.total} onChange={e => set({ total: num(e.target.value) })} /></label>
+          <label className="field">النوع<select value={type} onChange={e => { setType(e.target.value); set({ essay: '' }); }}><option value="all">اختياري ومقالي</option><option value="mcq">اختياري بس</option><option value="essay">مقالي بس</option></select></label>
           <label className="field">منهم مقالي<input type="number" min="0" value={o.essay} placeholder="تلقائي" onChange={e => set({ essay: num(e.target.value) })} /></label>
           <div className="xb-mix">{CATS.map((c, i) => <span key={c} className={'c' + i} style={{ flex: plan.picked.filter(q => catOf(q) === c).length }} />)}</div>
           <ul className="plain">{CATS.map(c => <li key={c} className="xb-line"><span>{c}</span><b>{plan.picked.filter(q => catOf(q) === c).length}</b></li>)}</ul>
@@ -243,7 +250,7 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
           {!keys.length && <p className="muted">اختار درس واحد على الأقل.</p>}
           <label className="check"><input type="checkbox" checked={o.shuffleOpts} onChange={e => set({ shuffleOpts: e.target.checked })} /><span>خلط ترتيب الاختيارات</span></label>
           <label className="field">اسم الامتحان<input type="text" value={name} placeholder={defaultName} onChange={e => setName(e.target.value)} /></label>
-          <button type="button" className="btn primary lg" disabled={!n} onClick={() => { if (onCreate(name, buildExam(plan.picked, o.shuffleOpts))) setName(''); }}><Icon name="play" size={18} /> إنشاء امتحان</button>
+          <button type="button" className="btn primary lg" disabled={!n} onClick={() => setList(plan.picked)}><Icon name="play" size={18} /> اعرض الأسئلة</button>
         </aside>
       )}
       {del && (

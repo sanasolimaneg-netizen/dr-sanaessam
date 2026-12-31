@@ -720,3 +720,6 @@ body{font-family:'Readex Pro',system-ui,sans-serif}
 .xb-mix{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--line)}
 .xb-mix span{background:var(--k)}
 .xb-line{display:flex;justify-content:space-between}
+.xb-q{flex:1;min-width:0;padding:8px;line-height:1.8}
+#pages-exam{margin-bottom:16px}
+.xb-row>input{width:76px}

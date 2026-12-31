@@ -10,6 +10,7 @@ import * as cloud from './cloud.js';
 import { AnswersModal } from './answers.jsx';
 import { ExportModal } from './print.jsx';
 import { LessonBankTab } from './lessonbank.jsx';
+import { PagesExam } from './examkit.jsx';
 import { getLBank } from './lbank.js';
 import { QFig, OptBody } from './figview.jsx';
 import { buildPrompt, PTYPES, DEFAULT_PB } from './promptgen.js';
@@ -181,17 +182,15 @@ export function SubjectPage({ subject, startExam }) {
     return false;
   };
   /* إنشاء امتحان: بيتحفظ بالاسم اللي كتبته وبيظهر في تبويب «الامتحانات» */
-  const create = nameIn => {
-    if (!canStart) return false;
-    const planned = planExam(qs, opts).map(q => ({ ...q, user: null, self: null }));
-    const name = String(nameIn || '').trim() || defaultName;
+  const createPages = (nameIn, planned, comp) => {
+    if (!planned.length) return false;
+    const name = String(nameIn || '').trim() || (comp ? defaultName.replace('امتحان', 'امتحان شامل') : defaultName);
     const ex = {
       id: uid(), subject, name, created: Date.now(), qs: planned,
       mcq: planned.filter(q => q.type === 'mcq').length, essay: planned.filter(q => q.type === 'essay').length,
-      attempts: 0, last: null, best: 0, comp: !!opts.comp, origin: 'pages',
+      attempts: 0, last: null, best: 0, comp: !!comp, origin: 'pages',
     };
     if (!commitExams([...allExams, ex])) return false;
-    setOpts(p => ({ ...p, ...CLEAR_NUMS }));
     setExTab('pages');
     setTab('exams');
     notify(`تم إنشاء «${name}»`);
@@ -227,13 +226,12 @@ export function SubjectPage({ subject, startExam }) {
     { k: 'add', t: 'إضافة ملف', icon: 'plus' },
     { k: 'library', t: 'بنك الصفحات', icon: 'list', n: stats.pages + stats.legacy },
     { k: 'bank', t: 'بنك الدروس', icon: 'layers', n: lbank ? (lbank.lessons || []).length : null },
-    { k: 'exam', t: 'إنشاء امتحان', icon: 'play', n: picked.length || null },
     { k: 'exams', t: 'الامتحانات', icon: 'exams', n: exams.length },
     { k: 'results', t: 'نتائجي', icon: 'results' },
   ];
   /* المستخدم بيشوف الصفحات المسموحله بس (المالك بيحدد ده) */
   const canBank = can.owner || (can.tab('exam') && !!lbank && lbank.qs.length > 0);
-  const allowed = TABS.filter(t => (t.k === 'bank' ? canBank : can.tab(t.k)));
+  const allowed = TABS.filter(t => (t.k === 'bank' ? canBank : (t.k === 'library' ? can.tab('library') || can.tab('exam') : can.tab(t.k))));
   const tab = allowed.some(t => t.k === tab0) ? tab0 : (allowed[0] && allowed[0].k) || '';
   const onTabKey = e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -275,23 +273,18 @@ export function SubjectPage({ subject, startExam }) {
             notify(r.msg);
           }} />
       </div>}
-      {can.tab('library') && <div className="tabpanel" id="panel-library" role="tabpanel" aria-labelledby="tab-library" hidden={tab !== 'library'}>
-        <Library meta={meta} subject={subject} lib={lib} mine={mine} selIds={selIds} setSelIds={setSelIds} setOpts={setOpts}
+      {(can.tab('library') || can.tab('exam')) && <div className="tabpanel" id="panel-library" role="tabpanel" aria-labelledby="tab-library" hidden={tab !== 'library'}>
+        {can.tab('exam') && <PagesExam qs={qs} exams={exams} opts={opts} setOpts={setOpts} onCreate={createPages} defaultName={defaultName} />}
+        {can.tab('library') && <Library meta={meta} subject={subject} lib={lib} mine={mine} selIds={selIds} setSelIds={setSelIds} setOpts={setOpts}
  
-          commit={commit} goExam={() => setTab('exam')} goAdd={() => setTab('add')} />
+          commit={commit} goExam={() => document.getElementById('pages-exam')?.scrollIntoView()} goAdd={() => setTab('add')} />}
       </div>}
       {canBank && <div className="tabpanel" id="panel-bank" role="tabpanel" aria-labelledby="tab-bank" hidden={tab !== 'bank'}>
         <LessonBankTab subject={subject} meta={meta} lib={lib} bank={lbank} commit={commit} notify={notify}
           exams={exams} isOwner={can.owner} canExam={can.tab('exam')} onCreate={createFromBank} defaultName={`امتحان ${meta.label} ${exams.length + 1}`} />
       </div>}
-      {can.tab('exam') && <div className="tabpanel" id="panel-exam" role="tabpanel" aria-labelledby="tab-exam" hidden={tab !== 'exam'}>
-        <Setup srcGroups={srcGroups} selIds={selIds} onToggleSrc={toggleSource} sel={sel} isAll={!picked.length} qs={qs} opts={opts} setOpts={setOpts} plan={plan} total={total}
-          rangeErr={rangeErr} canStart={canStart} onCreate={create} goAdd={() => setTab('add')}
- 
-          defaultName={defaultName} />
-      </div>}
       {can.tab('exams') && <div className="tabpanel" id="panel-exams" role="tabpanel" aria-labelledby="tab-exams" hidden={tab !== 'exams'}>
-        <ExamsList exams={exams} kind={exTab === 'lessons' ? 'lessons' : 'pages'} setKind={setExTab} onStart={startSaved} onStartWrong={startWrong} onRename={renameExam} onDelete={deleteExam} goCreate={() => setTab(exTab === 'lessons' && canBank ? 'bank' : 'exam')} />
+        <ExamsList exams={exams} kind={exTab === 'lessons' ? 'lessons' : 'pages'} setKind={setExTab} onStart={startSaved} onStartWrong={startWrong} onRename={renameExam} onDelete={deleteExam} goCreate={() => setTab(exTab === 'lessons' && canBank ? 'bank' : 'library')} />
       </div>}
 
       {can.tab('results') && <div className="tabpanel" id="panel-results" role="tabpanel" aria-labelledby="tab-results" hidden={tab !== 'results'}>
@@ -301,7 +294,7 @@ export function SubjectPage({ subject, startExam }) {
       {tab === 'library' && can.tab('exam') && picked.length > 0 && (
         <div className="startbar">
           <div className="sb-text"><b>{picked.length}</b> محدد · {qs.length} سؤال</div>
-          <button className="btn primary" onClick={() => setTab('exam')}>إنشاء امتحان <Icon name="back" size={16} className="flip" /></button>
+          <button className="btn primary" onClick={() => document.getElementById('pages-exam')?.scrollIntoView()}>إنشاء امتحان <Icon name="back" size={16} className="flip" /></button>
         </div>
       )}
     </main>
