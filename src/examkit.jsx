@@ -17,15 +17,17 @@ export function Preview({ list, pool, same, onChange, onCreate, onBack }) {
       {list.map((q, i) => (
         <article key={i} className="xb-row">
           <div className="xb-q">
-            <b>{i + 1}. {q.q}</b>
+            <div className="pv-head"><span className="pv-n">{i + 1}</span><b>{q.q}</b></div>
             <QFig q={q} />
-            {q.type === 'mcq' && <ul>{q.options.map((o, k) => <li key={k}>{o}</li>)}</ul>}
+            {q.type === 'mcq' && <ul className="pv-opts">{q.options.map((o, k) => <li key={k}>{o}</li>)}</ul>}
           </div>
           <button type="button" className="btn ghost sm" disabled={!pool.some(x => !list.includes(x) && same(x, q))} onClick={() => swap(i)}>بدّل</button>
         </article>
       ))}
-      <button type="button" className="btn primary lg" onClick={onCreate}>إنشاء الامتحان</button>
-      <button type="button" className="btn ghost" onClick={onBack}>رجوع</button>
+      <div className="xb-actions">
+        <button type="button" className="btn primary lg" onClick={onCreate}>إنشاء الامتحان</button>
+        <button type="button" className="btn ghost lg" onClick={onBack}>رجوع</button>
+      </div>
     </section>
   );
 }
@@ -37,6 +39,7 @@ export function PagesExam({ qs, exams, opts, setOpts, onCreate, defaultName }) {
   const [type, setType] = useState('all');
   const [name, setName] = useState('');
   const [list, setList] = useState(null);
+  const [empty, setEmpty] = useState(false);
   const [mode, setMode] = useState('auto');
   const [per, setPer] = useState({ mcq: 2, essay: 0 });
   const [over, setOver] = useState({});
@@ -68,11 +71,13 @@ export function PagesExam({ qs, exams, opts, setOpts, onCreate, defaultName }) {
   };
   const pages = [...pool.reduce((m, q) => m.set(pageKey(q), [...(m.get(pageKey(q)) || []), q]), new Map())]
     .sort((a, b) => (+a[1][0].page || 0) - (+b[1][0].page || 0));
-  const create = () => {
-    const sorted = [...list.filter(q => q.type === 'mcq'), ...list.filter(q => q.type !== 'mcq')];
+  const create = (chosen = list) => {
+    if (!chosen.length) return setEmpty(true);
+    setEmpty(false);
+    const sorted = [...chosen.filter(q => q.type === 'mcq'), ...chosen.filter(q => q.type !== 'mcq')];
     if (onCreate(name, sorted.map(q => ({ ...q, options: (q.options || []).slice(), user: null, self: null })), mode === 'comp')) { setList(null); setName(''); }
   };
-  if (list) return <Preview list={list} pool={pool} onChange={setList} onCreate={create} onBack={() => setList(null)}
+  if (list) return <Preview list={list} pool={pool} onChange={setList} onCreate={() => create()} onBack={() => setList(null)}
     same={(a, b) => a.type === b.type && pageKey(a) === pageKey(b)} />;
   const num = set => e => set(e.target.value);
   return (
@@ -102,7 +107,11 @@ export function PagesExam({ qs, exams, opts, setOpts, onCreate, defaultName }) {
       ))}
       <p className="muted">متاح {pool.length} سؤال. الاختيار عشوائي، وبيبدأ بالأسئلة اللي ما اتسحبتش.</p>
       <label className="field">اسم الامتحان<input type="text" value={name} placeholder={mode === 'comp' ? defaultName.replace('امتحان', 'امتحان شامل') : defaultName} onChange={num(setName)} /></label>
-      <button type="button" className="btn primary lg" disabled={!pool.length} onClick={() => setList(make())}>اعرض الأسئلة</button>
+      {empty && <p className="diag warn">عدد الأسئلة المطلوب صفر، زوّد العدد وجرّب تاني.</p>}
+      <div className="xb-actions">
+        <button type="button" className="btn primary lg" disabled={!pool.length} onClick={() => create(make())}>إنشاء الامتحان</button>
+        <button type="button" className="btn ghost lg" disabled={!pool.length} onClick={() => setList(make())}>راجع الأسئلة الأول (اختياري)</button>
+      </div>
     </section>
   );
 }

@@ -723,3 +723,77 @@ body{font-family:'Readex Pro',system-ui,sans-serif}
 .xb-q{flex:1;min-width:0;padding:8px;line-height:1.8}
 #pages-exam{margin-bottom:16px}
 .xb-row>input{width:76px}
+
+/* ==========================================================
+   الشكل الجديد: بنفسجي حبر + أصفر قلم التظليل
+   ========================================================== */
+:root{
+  --bg:#f2f0f9; --surface:#ffffff; --surface2:#ebe8f6; --ink:#1d1535; --ink2:#3b3358; --muted:#6a6385;
+  --line:#dcd7ee; --line2:#bdb5da;
+  --brand:#5a2bd1; --brand-ink:#ffffff; --brand-soft:#ece5ff; --brand-hover:#4a20b5; --brand-edge:#321278;
+  --mark:#ffcc33;
+  --radius:22px; --radius-sm:14px;
+  --shadow:0 18px 40px -30px rgba(50,18,120,.45);
+}
+:root[data-theme="dark"]{
+  --bg:#120e22; --surface:#1c1733; --surface2:#27203f; --ink:#f1eeff; --ink2:#d3cdee; --muted:#a69fc4;
+  --line:#342c55; --line2:#4d4377;
+  --brand:#b49bff; --brand-ink:#1a0c45; --brand-soft:#2e2458; --brand-hover:#c7b4ff; --brand-edge:#6f52c9;
+  --shadow:0 18px 40px -28px rgba(0,0,0,.8);
+}
+body{font-family:'IBM Plex Sans Arabic','Cairo',system-ui,sans-serif}
+h1,h2,h3{font-weight:700}
+.site-header{background:var(--surface);border-bottom:3px solid var(--brand);backdrop-filter:none}
+.logo{border-radius:50%}
+.card{border:1px solid var(--line)}
+.lb-h{display:inline-block;margin-bottom:14px;background:linear-gradient(transparent 62%,color-mix(in srgb,var(--mark) 60%,transparent) 62%);padding-inline:4px;align-self:flex-start}
+
+/* الأزرار: مفاتيح بارزة بتنزل لما تدوس */
+.btn{border-radius:999px;border:2px solid var(--line2);border-bottom-width:5px;min-height:48px;padding:0 22px;transition:transform .08s,border-width .08s,background .15s}
+.btn:hover:not(:disabled){border-color:var(--brand)}
+.btn:active:not(:disabled){transform:translateY(3px);border-bottom-width:2px}
+.btn.primary,.btn.primary:hover:not(:disabled){border-color:var(--brand-edge)}
+.btn.ghost{background:var(--surface)}
+.btn.sm{min-height:38px;padding:0 15px;border-bottom-width:4px}
+.btn.lg{min-height:56px}
+.btn:disabled{opacity:.45}
+
+/* الحقول */
+textarea,input[type=text],input[type=number],input[type=search],input[type=password],input[type=email],.field select,.src-pick select{
+  background:var(--surface2);border:2px solid transparent;border-bottom:3px solid var(--line2);border-radius:14px 14px 6px 6px;min-height:50px;color:var(--ink)}
+input[type=password],input[type=email]{width:100%;padding:10px 14px}
+textarea:focus,input:focus,select:focus{outline:none;background:var(--surface);border-color:var(--brand);box-shadow:0 0 0 4px var(--brand-soft)}
+.field{font-size:15px;color:var(--ink2)}
+input[type=checkbox],input[type=radio]{width:20px;height:20px}
+.paper textarea.pq-essay{border:0;border-radius:0;background:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,#9ca3af 31px,#9ca3af 32px)}
+
+/* التبويبات: شريط واحد والتبويب المختار مليان */
+.tabs{border:0;background:var(--surface);border-radius:26px;padding:6px;box-shadow:var(--shadow)}
+.tab{border:0;border-radius:999px;margin:0;padding:9px 16px}
+.tab.on{background:var(--brand);color:var(--brand-ink)}
+.tab .count{background:var(--mark);border:0;color:#2b1d00}
+
+/* بنك الصفحات والدروس */
+.xb-row{border:1px solid var(--line);border-inline-start:6px solid var(--line2);border-radius:14px;background:var(--surface);padding:6px 10px}
+.xb-row.on{border-color:var(--brand);border-inline-start-color:var(--mark);background:var(--brand-soft)}
+.xb-cats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.xb-cat{border:0;border-bottom:5px solid var(--k);background:color-mix(in srgb,var(--k) 12%,var(--surface));border-radius:18px}
+.c0{--k:#2563eb}.c1{--k:#d9480f}.c2{--k:#0b8a6f}.c3{--k:#c2255c}
+.xb-actions{display:flex;flex-direction:column;gap:10px;width:100%}
+.xb .startbar .btn{min-width:180px}
+
+/* مراجعة الأسئلة قبل الإنشاء */
+.xb-main>.xb-row{align-items:flex-start;border-radius:18px;padding:12px}
+.pv-head{display:flex;gap:10px;align-items:flex-start}
+.pv-n{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--brand);color:var(--brand-ink);font-weight:700}
+.pv-opts{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.pv-opts li{background:var(--surface2);border-radius:12px;padding:6px 14px}
+
+/* شاشة الامتحان والنتيجة */
+.opt{border-width:2px;border-radius:18px;background:var(--surface)}
+.opt.sel{background:var(--brand-soft)}
+.opt.right{background:var(--ok-soft)}
+.opt.wrong{background:var(--bad-soft)}
+.qn,.navchip{border-radius:12px}
+.startbar{border-top:3px solid var(--brand)}
+.field select,.src-pick select{min-width:0;max-width:100%}

@@ -193,10 +193,14 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
   const n = plan.picked.length;
   const title = r => [r.chapter, r.from ? `ص${r.from}${r.to ? '–' + r.to : ''}` : ''].filter(Boolean).join('، ');
 
+  const createNow = chosen => {
+    if (onCreate(name, buildExam(chosen, o.shuffleOpts))) { setList(null); setName(''); }
+  };
+
   if (!rows.length) return <section className="card"><p className="muted">مفيش دروس في البنك لسه.</p></section>;
   if (list) return <Preview list={list} pool={qs.filter(q => cats.includes(catOf(q)))} onChange={setList} onBack={() => setList(null)}
     same={(a, b) => a.lesson === b.lesson && a.type === b.type && catOf(a) === catOf(b)}
-    onCreate={() => { if (onCreate(name, buildExam(list, o.shuffleOpts))) { setList(null); setName(''); } }} />;
+    onCreate={() => createNow(list)} />;
   return (
     <div className="xb">
       <div className="xb-main">
@@ -250,8 +254,17 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
           {!keys.length && <p className="muted">اختار درس واحد على الأقل.</p>}
           <label className="check"><input type="checkbox" checked={o.shuffleOpts} onChange={e => set({ shuffleOpts: e.target.checked })} /><span>خلط ترتيب الاختيارات</span></label>
           <label className="field">اسم الامتحان<input type="text" value={name} placeholder={defaultName} onChange={e => setName(e.target.value)} /></label>
-          <button type="button" className="btn primary lg" disabled={!n} onClick={() => setList(plan.picked)}><Icon name="play" size={18} /> اعرض الأسئلة</button>
+          <div className="xb-actions">
+            <button type="button" className="btn primary lg" disabled={!n} onClick={() => createNow(plan.picked)}><Icon name="plus" size={18} /> إنشاء الامتحان</button>
+            <button type="button" className="btn ghost lg" disabled={!n} onClick={() => setList(plan.picked)}>راجع الأسئلة الأول (اختياري)</button>
+          </div>
         </aside>
+      )}
+      {canExam && n > 0 && (
+        <div className="startbar">
+          <div className="sb-text"><b>{keys.length}</b> درس محدد، {n} سؤال</div>
+          <button type="button" className="btn primary" onClick={() => createNow(plan.picked)}>إنشاء الامتحان</button>
+        </div>
       )}
       {del && (
         <Modal title="حذف درس من البنك" onClose={() => setDel(null)}
