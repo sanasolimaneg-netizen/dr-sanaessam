@@ -118,8 +118,10 @@ function share(w, n) {
   x.map((v, i) => [v - r[i], i]).sort((a, b) => b[0] - a[0]).slice(0, rest).forEach(p => r[p[1]]++);
   return r;
 }
-/* o: { keys, cats, total, essay, per:{درس:عدد} } */
+/* o: { keys, cats, total, essay, per:{درس:عدد}, perCat:{نوع:عدد} }
+   لو فيه أي عدد في perCat بيبقى هو اللي بيحدد الامتحان (والنوع الفاضي = صفر) */
 export function planCats(bank, o, used) {
+  if (CATS.some(c => +o.perCat?.[c] > 0)) return planByCat(bank, o, used);
   const cats = o.cats.length ? o.cats : CATS;
   const L = o.keys.map(k => {
     const all = bank.qs.filter(q => q.lesson === k);
@@ -169,6 +171,32 @@ export function planCats(bank, o, used) {
   });
   return { picked, notes, repeats: picked.filter(q => used.has(qKey(q))).length,
     per: Object.fromEntries(L.map(l => [l.k, l.want])) };
+}
+/* عدد محدد لكل نوع، وكل نوع بيتوزع على الدروس المحددة بنسبة المتاح في كل درس */
+function planByCat(bank, o, used) {
+  const u = q => used.get(qKey(q)) || { n: 0, last: 0 };
+  const picked = []; const notes = []; const fams = new Set();
+  CATS.forEach(c => {
+    const want = Math.max(0, Math.floor(+o.perCat[c] || 0));
+    if (!want) return;
+    const P = o.keys.map(k => bank.qs.filter(q => q.lesson === k && catOf(q) === c));
+    const s = share(P.map(p => p.length), Math.min(want, P.reduce((a, p) => a + p.length, 0)));
+    let got = 0;
+    P.forEach((pool, i) => {
+      const rnd = new Map(pool.map(q => [q, Math.random()]));
+      const left = pool.slice();
+      const score = q => [u(q).n, fams.has(q.lesson + '\u0001' + q.fam) ? 1 : 0, u(q).last, rnd.get(q)];
+      for (let n = 0; n < s[i] && left.length; n++) {
+        left.sort((a, b) => { const x = score(a); const y = score(b); const d = x.findIndex((v, j) => v !== y[j]); return d < 0 ? 0 : x[d] - y[d]; });
+        const q = left.shift();
+        if (q.fam) fams.add(q.lesson + '\u0001' + q.fam);
+        picked.push(q); got++;
+      }
+    });
+    if (got < want) notes.push({ cat: c, short: want - got });
+  });
+  return { picked, notes, repeats: picked.filter(q => used.has(qKey(q))).length,
+    per: Object.fromEntries(o.keys.map(k => [k, picked.filter(q => q.lesson === k).length])) };
 }
 export function buildExam(picked, shuffleOpts) {
   return [...picked.filter(q => q.type === 'mcq'), ...picked.filter(q => q.type !== 'mcq')].map(q => {

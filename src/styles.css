@@ -797,3 +797,7 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px}
 .qn,.navchip{border-radius:12px}
 .startbar{border-top:3px solid var(--brand)}
 .field select,.src-pick select{min-width:0;max-width:100%}
+.xb-catbox{display:flex;flex-direction:column;gap:8px}
+.xb-catbox .xb-cat{flex:1}
+.xb-catbox input{text-align:center}
+.xb-cat:disabled{cursor:default}

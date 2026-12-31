@@ -171,7 +171,7 @@ function ImportBank({ subject, lib, commit, notify }) {
 }
 
 /* ---------- الدروس وإنشاء امتحان بالدروس ---------- */
-const DEF = { keys: [], cats: [], total: 30, essay: '', per: {}, shuffleOpts: true };
+const DEF = { keys: [], cats: [], total: 30, essay: '', per: {}, perCat: {}, shuffleOpts: true };
 
 function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCreate, defaultName, exams }) {
   const [o0, setO] = useSession('lb2_' + subject, DEF);
@@ -183,7 +183,8 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
   const [list, setList] = useState(null);
   const [type, setType] = useState('all');
   const keys = rows.map(r => r.key).filter(k => o.keys.includes(k));
-  const cats = o.cats.length ? o.cats : CATS;
+  const byType = CATS.some(c => +o.perCat[c] > 0);
+  const cats = byType ? CATS.filter(c => +o.perCat[c] > 0) : o.cats.length ? o.cats : CATS;
   const qs = (bank && bank.qs) || [];
   const avail = (k, c) => qs.filter(q => (k ? q.lesson === k : keys.includes(q.lesson)) && c.includes(catOf(q)));
   const plan = useMemo(() => planCats({ qs: type === 'all' ? qs : qs.filter(q => q.type === type) }, { ...o, keys }, used), [bank, type, used, JSON.stringify(o)]);
@@ -219,7 +220,7 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
                     <span className="muted small">{title(r)}</span>
                     <span className="muted small">متاح {avail(r.key, cats).length}، جديد لسه ما اتسحبش {fresh}</span>
                   </button>
-                  {on && canExam && <input type="number" min="0" aria-label={'عدد أسئلة ' + r.name} placeholder={String(plan.per[r.key] || 0)} value={o.per[r.key] ?? ''} onChange={e => set({ per: { ...o.per, [r.key]: num(e.target.value) } })} />}
+                  {on && canExam && !byType && <input type="number" min="0" aria-label={'عدد أسئلة ' + r.name} placeholder={String(plan.per[r.key] || 0)} value={o.per[r.key] ?? ''} onChange={e => set({ per: { ...o.per, [r.key]: num(e.target.value) } })} />}
                   {isOwner && <button type="button" className="icon-btn danger" onClick={() => setDel(r)} aria-label={'حذف درس ' + r.name}><Icon name="trash" size={18} /></button>}
                 </li>
               );
@@ -230,27 +231,34 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
           <section className="card">
             <h2 className="lb-h">٢. نوع الأسئلة</h2>
             <div className="xb-cats">
-              {CATS.map((c, i) => (
-                <button type="button" key={c} className={cx('xb-cat', 'c' + i, o.cats.includes(c) && 'on')} aria-pressed={o.cats.includes(c)} onClick={() => set({ cats: flip(o.cats, c) })}>
-                  <b>{c}</b><span>{avail(null, [c]).length} متاح</span>
-                </button>
-              ))}
+              {CATS.map((c, i) => {
+                const have = avail(null, [c]).filter(q => type === 'all' || q.type === type).length;
+                const on = byType ? +o.perCat[c] > 0 : o.cats.includes(c);
+                return (
+                  <div key={c} className="xb-catbox">
+                    <button type="button" className={cx('xb-cat', 'c' + i, on && 'on')} aria-pressed={on} disabled={byType} onClick={() => set({ cats: flip(o.cats, c) })}>
+                      <b>{c}</b><span>{have} متاح</span>
+                    </button>
+                    <input type="number" min="0" max={have} aria-label={'عدد أسئلة ' + c} placeholder="العدد" value={o.perCat[c] ?? ''} onChange={e => set({ perCat: { ...o.perCat, [c]: num(e.target.value) } })} />
+                  </div>
+                );
+              })}
             </div>
-            <p className="muted small">من غير اختيار = كل الأنواع.</p>
+            <p className="muted small">اكتب العدد تحت كل نوع، والنوع اللي تسيبه فاضي مش هينزل. ولو سبتهم كلهم فاضيين يتوزع الإجمالي على الأنواع المختارة.</p>
           </section>
         )}
       </div>
       {canExam && (
         <aside className="card xb-side">
           <h2 className="lb-h">٣. عدد الأسئلة</h2>
-          <label className="field">الإجمالي<input type="number" min="0" value={o.total} onChange={e => set({ total: num(e.target.value) })} /></label>
+          <label className="field">الإجمالي<input type="number" min="0" disabled={byType} value={byType ? CATS.reduce((a, c) => a + (+o.perCat[c] || 0), 0) : o.total} onChange={e => set({ total: num(e.target.value) })} /></label>
           <label className="field">النوع<select value={type} onChange={e => { setType(e.target.value); set({ essay: '' }); }}><option value="all">اختياري ومقالي</option><option value="mcq">اختياري بس</option><option value="essay">مقالي بس</option></select></label>
-          <label className="field">منهم مقالي<input type="number" min="0" value={o.essay} placeholder="تلقائي" onChange={e => set({ essay: num(e.target.value) })} /></label>
+          {!byType && <label className="field">منهم مقالي<input type="number" min="0" value={o.essay} placeholder="تلقائي" onChange={e => set({ essay: num(e.target.value) })} /></label>}
           <div className="xb-mix">{CATS.map((c, i) => <span key={c} className={'c' + i} style={{ flex: plan.picked.filter(q => catOf(q) === c).length }} />)}</div>
           <ul className="plain">{CATS.map(c => <li key={c} className="xb-line"><span>{c}</span><b>{plan.picked.filter(q => catOf(q) === c).length}</b></li>)}</ul>
           <p><b>{n}</b> سؤال، منهم <b>{plan.picked.filter(q => q.type !== 'mcq').length}</b> مقالي</p>
           {plan.repeats > 0 && <p className="diag warn">{plan.repeats} سؤال ظهر في امتحان قبل كده.</p>}
-          {plan.notes.map(x => <p key={x.k} className="diag warn">{rows.find(r => r.key === x.k).name}: {x.add ? `اتكمل ${x.add} من «أفكار». ` : ''}{x.short ? `ناقص ${x.short} سؤال.` : ''}</p>)}
+          {plan.notes.map(x => <p key={x.k || x.cat} className="diag warn">{x.cat || rows.find(r => r.key === x.k).name}: {x.add ? `اتكمل ${x.add} من «أفكار». ` : ''}{x.short ? `ناقص ${x.short} سؤال.` : ''}</p>)}
           {!keys.length && <p className="muted">اختار درس واحد على الأقل.</p>}
           <label className="check"><input type="checkbox" checked={o.shuffleOpts} onChange={e => set({ shuffleOpts: e.target.checked })} /><span>خلط ترتيب الاختيارات</span></label>
           <label className="field">اسم الامتحان<input type="text" value={name} placeholder={defaultName} onChange={e => setName(e.target.value)} /></label>
