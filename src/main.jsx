@@ -25,6 +25,8 @@ function useHash() {
 
 function Header() {
   const { can, logout } = React.useContext(AuthCtx);
+  const sec = useHash().replace(/^#\/?/, '').split('/')[0];
+  const cur = on => (on ? 'page' : undefined);
   return (
     <>
     <header className="site-header">
@@ -38,10 +40,10 @@ function Header() {
     </header>
     <nav className="subnav" aria-label="التنقل">
       <div className="container subnav-in">
-        <a className="nav-link" href="#/"><Icon name="home" size={22} /> المواد</a>
-        <a className="nav-link" href="#/results"><Icon name="results" size={22} /> نتائجي</a>
-        {can.owner && <a className="nav-link" href="#/grades"><Icon name="grade" size={22} /> الصف الدراسي</a>}
-        {can.owner && <a className="nav-link" href="#/users"><Icon name="user" size={22} /> المستخدمون</a>}
+        <a className="nav-link" aria-current={cur(!sec || sec === 'subject')} href="#/"><Icon name="home" size={22} /> المواد</a>
+        <a className="nav-link" aria-current={cur(sec === 'results')} href="#/results"><Icon name="results" size={22} /> نتائجي</a>
+        {can.owner && <a className="nav-link" aria-current={cur(sec === 'grades')} href="#/grades"><Icon name="grade" size={22} /> الصف الدراسي</a>}
+        {can.owner && <a className="nav-link" aria-current={cur(sec === 'users')} href="#/users"><Icon name="user" size={22} /> المستخدمون</a>}
         <button type="button" className="nav-link out" onClick={logout}><Icon name="logout" size={22} /> تسجيل الخروج</button>
       </div>
     </nav>
