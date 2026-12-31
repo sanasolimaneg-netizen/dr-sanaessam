@@ -95,3 +95,88 @@ export function planLessonExam(bank, o) {
     return c;
   });
 }
+
+/* ---------- امتحان بالأنواع: توزيع نسبة وتناسب ومنع تكرار ---------- */
+export const CATS = ['امتحانات', 'الكتاب', 'أفكار', 'نادر'];
+export const catOf = q => q.cat || (/^R/.test(q.bid) ? 'امتحانات' : /^K/.test(q.bid) ? 'الكتاب' : 'أفكار');
+const qKey = q => q.lesson + '\u0001' + q.bid;
+export function usage(exams) {
+  const m = new Map();
+  (exams || []).forEach(e => (e.qs || []).forEach(q => {
+    if (!q.bid) return;
+    const u = m.get(qKey(q)) || { n: 0, last: 0 };
+    m.set(qKey(q), { n: u.n + 1, last: Math.max(u.last, e.created || 0) });
+  }));
+  return m;
+}
+/* تقسيم n على أوزان بطريقة أكبر باقى */
+function share(w, n) {
+  const S = w.reduce((a, b) => a + b, 0);
+  if (!S || n <= 0) return w.map(() => 0);
+  const x = w.map(v => v * n / S); const r = x.map(Math.floor);
+  const rest = n - r.reduce((a, b) => a + b, 0);
+  x.map((v, i) => [v - r[i], i]).sort((a, b) => b[0] - a[0]).slice(0, rest).forEach(p => r[p[1]]++);
+  return r;
+}
+/* o: { keys, cats, total, essay, per:{درس:عدد} } */
+export function planCats(bank, o, used) {
+  const cats = o.cats.length ? o.cats : CATS;
+  const L = o.keys.map(k => {
+    const all = bank.qs.filter(q => q.lesson === k);
+    const pool = all.filter(q => cats.includes(catOf(q)));
+    const fixed = o.per[k] === '' || o.per[k] == null ? null : Math.max(0, Math.floor(+o.per[k]));
+    return { k, all, pool, fixed };
+  });
+  const fixedSum = L.reduce((a, l) => a + (l.fixed || 0), 0);
+  const free = L.map(l => (l.fixed == null ? l.pool.length : 0));
+  const rest = Math.min(Math.max((+o.total || 0) - fixedSum, 0), free.reduce((a, b) => a + b, 0));
+  const auto = share(free, rest);
+  L.forEach((l, i) => { l.want = l.fixed == null ? auto[i] : l.fixed; });
+  const total = L.reduce((a, l) => a + l.want, 0);
+  const essays = o.essay === '' ? null : share(L.map(l => l.want), Math.min(+o.essay || 0, total));
+  const picked = []; const notes = [];
+  L.forEach((l, i) => {
+    const fams = new Set(); const taken = new Set();
+    const rnd = new Map(l.all.map(q => [q, Math.random()]));
+    const u = q => used.get(qKey(q)) || { n: 0, last: 0 };
+    const pick = (pool, n) => {
+      let got = 0;
+      while (got < n) {
+        let best = null; let bs = null;
+        pool.forEach(q => {
+          if (taken.has(q)) return;
+          const s = [u(q).n, fams.has(q.fam) ? 1 : 0, u(q).last, rnd.get(q)];
+          const d = bs ? s.findIndex((v, j) => v !== bs[j]) : -1;
+          if (!bs || (d >= 0 && s[d] < bs[d])) { best = q; bs = s; }
+        });
+        if (!best) break;
+        taken.add(best); if (best.fam) fams.add(best.fam); picked.push(best); got++;
+      }
+      return got;
+    };
+    const byCat = (type, n) => {
+      const P = cats.map(c => l.pool.filter(q => catOf(q) === c && (!type || q.type === type)));
+      const s = share(P.map(p => p.length), Math.min(n, P.reduce((a, p) => a + p.length, 0)));
+      return P.reduce((a, p, j) => a + pick(p, s[j]), 0);
+    };
+    let got = essays ? byCat('essay', essays[i]) + byCat('mcq', l.want - essays[i]) : byCat(null, l.want);
+    if (got < l.want) {
+      const extra = l.all.filter(q => catOf(q) === 'أفكار');
+      const add = pick(essays ? extra.filter(q => q.type === 'mcq') : extra, l.want - got);
+      got += add;
+      notes.push({ k: l.k, add, short: l.want - got });
+    }
+  });
+  return { picked, notes, repeats: picked.filter(q => used.has(qKey(q))).length,
+    per: Object.fromEntries(L.map(l => [l.k, l.want])) };
+}
+export function buildExam(picked, shuffleOpts) {
+  return [...picked.filter(q => q.type === 'mcq'), ...picked.filter(q => q.type !== 'mcq')].map(q => {
+    const { bpage, ...rest } = q;
+    const c = { ...rest, ...(bpage ? { page: bpage } : {}), options: q.options.slice(), user: null, self: null };
+    if (q.optFigs) c.optFigs = q.optFigs.slice();
+    if (q.why) c.why = q.why.slice();
+    if (shuffleOpts) shuffleOptions(c);
+    return c;
+  });
+}

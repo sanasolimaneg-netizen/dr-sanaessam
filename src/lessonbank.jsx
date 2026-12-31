@@ -4,7 +4,7 @@ import * as cloud from './cloud.js';
 import { useSession } from './store.js';
 import { parseBank, readFigureFiles } from './bankjson.js';
 import { useFigs, uploadFigures } from './figs.js';
-import { mergeLessonBank, removeLesson, lessonRows, planLessonCounts, planLessonExam } from './lbank.js';
+import { mergeLessonBank, removeLesson, lessonRows, CATS, catOf, usage, planCats, buildExam } from './lbank.js';
 
 const sortKey = k => String(k).split(/[^0-9]+/).filter(Boolean).map(Number);
 const cmpKey = (a, b) => {
@@ -170,92 +170,81 @@ function ImportBank({ subject, lib, commit, notify }) {
 }
 
 /* ---------- الدروس وإنشاء امتحان بالدروس ---------- */
-const DEF = { keys: [], total: '', random: false, type: 'all', shuffleOpts: true };
+const DEF = { keys: [], cats: [], total: 30, essay: '', per: {}, shuffleOpts: true };
 
-function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCreate, defaultName }) {
-  const [o0, setO] = useSession('lb_' + subject, DEF);
+function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCreate, defaultName, exams }) {
+  const [o0, setO] = useSession('lb2_' + subject, DEF);
   const o = { ...DEF, ...o0 };
   const rows = useMemo(() => lessonRows(bank).sort(cmpKey), [bank]);
+  const used = useMemo(() => usage(exams), [exams]);
   const [name, setName] = useState('');
   const [del, setDel] = useState(null);
-  const keys = o.keys.filter(k => rows.some(r => r.key === k));
-  const use = { ...o, keys, allKeys: rows.map(r => r.key) };
-  const plan = planLessonCounts(bank, use);
-  const total = plan.total;
-  const toggle = k => setO({ ...o, keys: keys.includes(k) ? keys.filter(x => x !== k) : [...keys, k] });
-  const allOn = rows.length > 0 && keys.length === rows.length;
-  const num = (v, k) => setO({ ...o, [k]: v === '' ? '' : Math.max(0, Math.min(200, +v || 0)) });
+  const keys = rows.map(r => r.key).filter(k => o.keys.includes(k));
+  const cats = o.cats.length ? o.cats : CATS;
+  const qs = (bank && bank.qs) || [];
+  const avail = (k, c) => qs.filter(q => (k ? q.lesson === k : keys.includes(q.lesson)) && c.includes(catOf(q)));
+  const plan = useMemo(() => planCats(bank || { qs: [] }, { ...o, keys }, used), [bank, used, JSON.stringify(o)]);
+  const flip = (list, v) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
+  const set = p => setO({ ...o, ...p });
+  const num = v => (v === '' ? '' : Math.max(0, Math.min(500, parseInt(v, 10) || 0)));
+  const n = plan.picked.length;
+  const title = r => [r.chapter, r.from ? `ص${r.from}${r.to ? '–' + r.to : ''}` : ''].filter(Boolean).join('، ');
 
+  if (!rows.length) return <section className="card"><p className="muted">مفيش دروس في البنك لسه.</p></section>;
   return (
-    <section className="card lb-lessons">
-      <h2 className="lb-h">دروس بنك {meta.label}</h2>
-      {rows.length === 0 ? <p className="muted">مفيش دروس في البنك لسه.</p> : (
-        <>
-          <div className="lb-top">
-            <label className="check" style={{ margin: 0 }}>
-              <input type="checkbox" checked={allOn} onChange={() => setO({ ...o, keys: allOn ? [] : rows.map(r => r.key) })} />
-              <span>كل الدروس</span>
-            </label>
-            <span className="muted small">{keys.length} درس محدد</span>
-          </div>
-          <ul className="plain lb-list">
-            {rows.map(r => (
-              <li key={r.key} className={cx('lb-row', keys.includes(r.key) && 'on')}>
-                <label className="check" style={{ margin: 0, flex: 1 }}>
-                  <input type="checkbox" checked={keys.includes(r.key)} onChange={() => toggle(r.key)} />
-                  <span>
+    <div className="xb">
+      <div className="xb-main">
+        <section className="card">
+          <h2 className="lb-h">١. الدروس</h2>
+          <button type="button" className="btn ghost sm" onClick={() => set({ keys: keys.length === rows.length ? [] : rows.map(r => r.key) })}>{keys.length === rows.length ? 'إلغاء الكل' : 'كل الدروس'}</button>
+          <ul className="plain xb-list">
+            {rows.map(r => {
+              const on = keys.includes(r.key);
+              const mine = qs.filter(q => q.lesson === r.key);
+              const fresh = mine.filter(q => !used.has(q.lesson + '\u0001' + q.bid)).length;
+              return (
+                <li key={r.key} className={cx('xb-row', on && 'on')}>
+                  <button type="button" className="xb-pick" aria-pressed={on} onClick={() => set({ keys: flip(keys, r.key) })}>
                     <b>{r.name}</b>
-                    <span className="muted small"> {r.chapter ? '· ' + r.chapter : ''}{r.from ? ` · ص${r.from}${r.to ? '–' + r.to : ''}` : ''}</span>
-                    <span className="lb-counts muted small">{r.mcq} اختياري · {r.essay} مقالي{r.figs ? ` · ${r.figs} بشكل` : ''}</span>
-                  </span>
-                </label>
-                {isOwner && <button className="icon-btn danger" onClick={() => setDel(r)} aria-label={'حذف درس ' + r.name}><Icon name="trash" size={18} /></button>}
-              </li>
-            ))}
+                    <span className="muted small">{title(r)}</span>
+                    <span className="muted small">متاح {avail(r.key, cats).length}، جديد لسه ما اتسحبش {fresh}</span>
+                  </button>
+                  {on && canExam && <input type="number" min="0" aria-label={'عدد أسئلة ' + r.name} placeholder={String(plan.per[r.key] || 0)} value={o.per[r.key] ?? ''} onChange={e => set({ per: { ...o.per, [r.key]: num(e.target.value) } })} />}
+                  {isOwner && <button type="button" className="icon-btn danger" onClick={() => setDel(r)} aria-label={'حذف درس ' + r.name}><Icon name="trash" size={18} /></button>}
+                </li>
+              );
+            })}
           </ul>
-
-          {canExam && (
-            <fieldset className="fs lb-setup">
-              <legend>إعداد الامتحان</legend>
-              <div className="row lb-nums">
-                <label className="field">إجمالي عدد الأسئلة <span className="muted small">(سيبه فاضي لكل الأسئلة · المتاح {plan.avail})</span>
-                  <input type="number" min="1" max={plan.avail || undefined} inputMode="numeric" value={o.total} placeholder="الكل"
-                    onChange={e => setO({ ...o, total: e.target.value === '' ? '' : Math.max(1, Math.min(2000, parseInt(e.target.value, 10) || 1)) })} />
-                </label>
-                <label className="field">نوع الأسئلة
-                  <select value={o.type} onChange={e => setO({ ...o, type: e.target.value })}>
-                    <option value="all">اختياري ومقالي</option>
-                    <option value="mcq">اختياري بس</option>
-                    <option value="essay">مقالي بس</option>
-                  </select>
-                </label>
-              </div>
-              <label className="check"><input type="checkbox" checked={o.random} onChange={e => setO({ ...o, random: e.target.checked })} />
-                <span>اختيار الأسئلة بشكل عشوائي <span className="muted small">(من {keys.length ? 'الدروس المحددة' : 'كل الدروس'} · لو مش مفعّل بتظهر أسئلة {keys.length ? 'الدروس المحددة' : 'كل الدروس'} بترتيبها)</span></span></label>
-              <label className="check"><input type="checkbox" checked={o.shuffleOpts} onChange={e => setO({ ...o, shuffleOpts: e.target.checked })} />
-                <span>خلط ترتيب الاختيارات <span className="muted small">(لا تفعّله لو فيه اختيارات زي «جميع ما سبق»)</span></span></label>
-              <div className="field" style={{ marginTop: 12 }}>
-                <label htmlFor="lbName">اسم الامتحان <span className="muted small">(اختياري)</span></label>
-                <input id="lbName" type="text" value={name} onChange={e => setName(e.target.value)} placeholder={defaultName} />
-              </div>
-              <div className="diag" role="status">
-                <div className="chips">
-                  <span className="chip"><b>{total}</b> سؤال في الامتحان</span>
-                  {plan.mcq != null && <span className="chip"><b>{plan.mcq}</b> اختياري</span>}
-                  {plan.mcq != null && <span className="chip"><b>{plan.essay}</b> مقالي</span>}
-                  {o.random && <span className="chip">عشوائي</span>}
-                </div>
-                <p className="muted small">المصدر: {keys.length ? `${keys.length} درس محدد` : 'كل الدروس (ماحددتش درس)'}.</p>
-                {!total && <p>مفيش أسئلة مطابقة للإعدادات دي.</p>}
-              </div>
-              <div className="save-row">
-                <button className="btn primary lg" disabled={!total} onClick={() => { if (onCreate(name, planLessonExam(bank, use))) { setName(''); setO({ ...o, total: '' }); } }}>
-                  <Icon name="play" size={18} /> إنشاء امتحان
+        </section>
+        {canExam && (
+          <section className="card">
+            <h2 className="lb-h">٢. نوع الأسئلة</h2>
+            <div className="xb-cats">
+              {CATS.map((c, i) => (
+                <button type="button" key={c} className={cx('xb-cat', 'c' + i, o.cats.includes(c) && 'on')} aria-pressed={o.cats.includes(c)} onClick={() => set({ cats: flip(o.cats, c) })}>
+                  <b>{c}</b><span>{avail(null, [c]).length} متاح</span>
                 </button>
-              </div>
-            </fieldset>
-          )}
-        </>
+              ))}
+            </div>
+            <p className="muted small">من غير اختيار = كل الأنواع.</p>
+          </section>
+        )}
+      </div>
+      {canExam && (
+        <aside className="card xb-side">
+          <h2 className="lb-h">٣. عدد الأسئلة</h2>
+          <label className="field">الإجمالي<input type="number" min="0" value={o.total} onChange={e => set({ total: num(e.target.value) })} /></label>
+          <label className="field">منهم مقالي<input type="number" min="0" value={o.essay} placeholder="تلقائي" onChange={e => set({ essay: num(e.target.value) })} /></label>
+          <div className="xb-mix">{CATS.map((c, i) => <span key={c} className={'c' + i} style={{ flex: plan.picked.filter(q => catOf(q) === c).length }} />)}</div>
+          <ul className="plain">{CATS.map(c => <li key={c} className="xb-line"><span>{c}</span><b>{plan.picked.filter(q => catOf(q) === c).length}</b></li>)}</ul>
+          <p><b>{n}</b> سؤال، منهم <b>{plan.picked.filter(q => q.type !== 'mcq').length}</b> مقالي</p>
+          {plan.repeats > 0 && <p className="diag warn">{plan.repeats} سؤال ظهر في امتحان قبل كده.</p>}
+          {plan.notes.map(x => <p key={x.k} className="diag warn">{rows.find(r => r.key === x.k).name}: {x.add ? `اتكمل ${x.add} من «أفكار». ` : ''}{x.short ? `ناقص ${x.short} سؤال.` : ''}</p>)}
+          {!keys.length && <p className="muted">اختار درس واحد على الأقل.</p>}
+          <label className="check"><input type="checkbox" checked={o.shuffleOpts} onChange={e => set({ shuffleOpts: e.target.checked })} /><span>خلط ترتيب الاختيارات</span></label>
+          <label className="field">اسم الامتحان<input type="text" value={name} placeholder={defaultName} onChange={e => setName(e.target.value)} /></label>
+          <button type="button" className="btn primary lg" disabled={!n} onClick={() => { if (onCreate(name, buildExam(plan.picked, o.shuffleOpts))) setName(''); }}><Icon name="play" size={18} /> إنشاء امتحان</button>
+        </aside>
       )}
       {del && (
         <Modal title="حذف درس من البنك" onClose={() => setDel(null)}
@@ -263,19 +252,19 @@ function Lessons({ subject, meta, bank, isOwner, canExam, commitLib, lib, onCrea
             <button className="btn ghost" onClick={() => setDel(null)} data-autofocus>إلغاء</button>
             <button className="btn danger-solid" onClick={() => { commitLib(removeLesson(lib, subject, del.key)); setDel(null); }}>حذف</button>
           </>}>
-          <p>هيتحذف درس «{del.name}» بكل أسئلته ({del.mcq + del.essay}) من البنك. الامتحانات اللي اتعملت قبل كده مش هتتأثر. الأشكال المرفوعة بتفضل مخزّنة.</p>
+          <p>هيتحذف درس «{del.name}» بكل أسئلته ({del.mcq + del.essay}) من البنك. الامتحانات اللي اتعملت قبل كده مش هتتأثر.</p>
         </Modal>
       )}
-    </section>
+    </div>
   );
 }
 
-export function LessonBankTab({ subject, meta, lib, bank, commit, notify, isOwner, canExam, onCreate, defaultName }) {
+export function LessonBankTab({ subject, meta, lib, bank, commit, notify, isOwner, canExam, onCreate, defaultName, exams }) {
   return (
     <div className="lb">
       {isOwner && <ImportBank subject={subject} lib={lib} commit={commit} notify={notify} />}
       {(bank && bank.qs.length > 0) || !isOwner
-        ? <Lessons subject={subject} meta={meta} bank={bank} isOwner={isOwner} canExam={canExam} commitLib={commit} lib={lib} onCreate={onCreate} defaultName={defaultName} />
+        ? <Lessons subject={subject} meta={meta} bank={bank} isOwner={isOwner} canExam={canExam} commitLib={commit} lib={lib} onCreate={onCreate} defaultName={defaultName} exams={exams} />
         : null}
     </div>
   );

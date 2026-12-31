@@ -38,7 +38,7 @@ export function parseBank(text) {
     const out = { type, q, bid, lesson };
     if (r.fig) out.fig = figId(r.fig);
     if (r.page) out.bpage = String(r.page);
-    ['fam', 'diff', 'origin'].forEach(k => { if (str(r[k])) out[k] = str(r[k]); });
+    ['fam', 'diff', 'origin', 'cat'].forEach(k => { if (str(r[k])) out[k] = str(r[k]); });
     if (type === 'mcq') {
       const opts = Array.isArray(r.options) ? r.options : [];
       if (opts.length < 2) { problems.push(`${tag}: أقل من اختيارين`); return; }

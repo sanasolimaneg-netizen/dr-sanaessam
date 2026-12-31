@@ -282,7 +282,7 @@ export function SubjectPage({ subject, startExam }) {
       </div>}
       {canBank && <div className="tabpanel" id="panel-bank" role="tabpanel" aria-labelledby="tab-bank" hidden={tab !== 'bank'}>
         <LessonBankTab subject={subject} meta={meta} lib={lib} bank={lbank} commit={commit} notify={notify}
-          isOwner={can.owner} canExam={can.tab('exam')} onCreate={createFromBank} defaultName={`امتحان ${meta.label} ${exams.length + 1}`} />
+          exams={exams} isOwner={can.owner} canExam={can.tab('exam')} onCreate={createFromBank} defaultName={`امتحان ${meta.label} ${exams.length + 1}`} />
       </div>}
       {can.tab('exam') && <div className="tabpanel" id="panel-exam" role="tabpanel" aria-labelledby="tab-exam" hidden={tab !== 'exam'}>
         <Setup srcGroups={srcGroups} selIds={selIds} onToggleSrc={toggleSource} sel={sel} isAll={!picked.length} qs={qs} opts={opts} setOpts={setOpts} plan={plan} total={total}

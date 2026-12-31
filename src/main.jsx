@@ -247,4 +247,9 @@ function Root() {
   );
 }
 
-createRoot(document.getElementById('root')).render(<Root />);
+function ThemeButton() {
+  const [t, setT] = React.useState(() => { try { return localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'); } catch { return 'light'; } });
+  React.useEffect(() => { document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} }, [t]);
+  return <button type="button" className="btn ghost theme-btn" onClick={() => setT(t === 'dark' ? 'light' : 'dark')}>{t === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}</button>;
+}
+createRoot(document.getElementById('root')).render(<><Root /><ThemeButton /></>);
