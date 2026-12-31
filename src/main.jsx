@@ -35,7 +35,7 @@ function Header() {
           <span className="logo"><Icon name="logo" size={22} /></span>
           <span>امتحان المذاكرة</span>
         </a>
-        <ProfileButton />
+        <div className="sh-end"><ThemeButton inHeader /><ProfileButton /></div>
       </div>
     </header>
     <nav className="subnav" aria-label="التنقل">
@@ -249,9 +249,9 @@ function Root() {
   );
 }
 
-function ThemeButton() {
+function ThemeButton({ inHeader }) {
   const [t, setT] = React.useState(() => { try { return localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'); } catch { return 'light'; } });
   React.useEffect(() => { document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} }, [t]);
-  return <button type="button" className="btn ghost theme-btn" onClick={() => setT(t === 'dark' ? 'light' : 'dark')}>{t === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}</button>;
+  return <button type="button" className={'btn ghost theme-btn' + (inHeader ? ' in-head' : '')} onClick={() => setT(t === 'dark' ? 'light' : 'dark')}>{t === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'}</button>;
 }
 createRoot(document.getElementById('root')).render(<><Root /><ThemeButton /></>);

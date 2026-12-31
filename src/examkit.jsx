@@ -34,16 +34,19 @@ export function Preview({ list, pool, same, onChange, onCreate, onBack }) {
 
 /* امتحان من بنك الصفحات */
 export function PagesExam({ qs, exams, opts, setOpts, onCreate, defaultName }) {
-  const [total, setTotal] = useState(30);
+  const [total, setTotal] = useState('');
   const [essay, setEssay] = useState('');
   const [type, setType] = useState('all');
   const [name, setName] = useState('');
   const [list, setList] = useState(null);
   const [empty, setEmpty] = useState(false);
   const [mode, setMode] = useState('auto');
-  const [per, setPer] = useState({ mcq: 2, essay: 0 });
+  const [per, setPer] = useState({ mcq: '', essay: '' });
   const [over, setOver] = useState({});
-  const [comp, setComp] = useState({ mcq: 20, essay: 0 });
+  const [comp, setComp] = useState({ mcq: '', essay: '' });
+  /* القيم اللي بتتاخد لو الخانة فاضية */
+  const perOf = t => (per[t] === '' ? { mcq: 2, essay: 0 }[t] : per[t]);
+  const compOf = t => (comp[t] === '' ? { mcq: 20, essay: 0 }[t] : comp[t]);
   const inR = q => (!opts.pFrom || +q.page >= +opts.pFrom) && (!opts.pTo || +q.page <= +opts.pTo);
   const pool = useMemo(() => qs.filter(q => inR(q) && (type === 'all' || q.type === type)), [qs, type, opts.pFrom, opts.pTo]);
   const used = useMemo(() => {
@@ -62,9 +65,9 @@ export function PagesExam({ qs, exams, opts, setOpts, onCreate, defaultName }) {
     };
     const take = (a, n) => rank(a).slice(0, Math.max(0, +n || 0));
     const of = (a, t) => a.filter(q => q.type === t);
-    if (mode === 'comp') return [...take(of(pool, 'mcq'), comp.mcq), ...take(of(pool, 'essay'), comp.essay)];
-    if (mode === 'page') return pages.flatMap(([k, a]) => ['mcq', 'essay'].flatMap(t => take(of(a, t), over[k]?.[t] ?? per[t])));
-    const n = Math.min(+total || 0, pool.length);
+    if (mode === 'comp') return [...take(of(pool, 'mcq'), compOf('mcq')), ...take(of(pool, 'essay'), compOf('essay'))];
+    if (mode === 'page') return pages.flatMap(([k, a]) => ['mcq', 'essay'].flatMap(t => take(of(a, t), over[k]?.[t] ?? perOf(t))));
+    const n = Math.min(total === '' ? 30 : +total || 0, pool.length);
     if (essay === '' || type !== 'all') return spread(pool, n);
     const e = spread(pool.filter(q => q.type === 'essay'), Math.min(+essay || 0, n));
     return [...spread(pool.filter(q => q.type === 'mcq'), n - e.length), ...e];
@@ -75,7 +78,12 @@ export function PagesExam({ qs, exams, opts, setOpts, onCreate, defaultName }) {
     if (!chosen.length) return setEmpty(true);
     setEmpty(false);
     const sorted = [...chosen.filter(q => q.type === 'mcq'), ...chosen.filter(q => q.type !== 'mcq')];
-    if (onCreate(name, sorted.map(q => ({ ...q, options: (q.options || []).slice(), user: null, self: null })), mode === 'comp')) { setList(null); setName(''); }
+    if (onCreate(name, sorted.map(q => ({ ...q, options: (q.options || []).slice(), user: null, self: null })), mode === 'comp')) {
+      /* بعد عمل الامتحان الأرقام وأرقام الصفحات بتتمسح */
+      setOpts(p => ({ ...p, pFrom: '', pTo: '' }));
+      setTotal(''); setEssay(''); setType('all'); setMode('auto'); setPer({ mcq: '', essay: '' }); setComp({ mcq: '', essay: '' }); setOver({});
+      setList(null); setName('');
+    }
   };
   if (list) return <Preview list={list} pool={pool} onChange={setList} onCreate={() => create()} onBack={() => setList(null)}
     same={(a, b) => a.type === b.type && pageKey(a) === pageKey(b)} />;
@@ -87,11 +95,11 @@ export function PagesExam({ qs, exams, opts, setOpts, onCreate, defaultName }) {
         <label className="field">من صفحة<input type="number" min="1" value={opts.pFrom || ''} onChange={e => setOpts(p => ({ ...p, pFrom: e.target.value }))} /></label>
         <label className="field">لصفحة<input type="number" min="1" value={opts.pTo || ''} onChange={e => setOpts(p => ({ ...p, pTo: e.target.value }))} /></label>
         <label className="field">طريقة العدد<select value={mode} onChange={num(setMode)}><option value="auto">عدد إجمالي موزع</option><option value="page">عدد لكل صفحة</option><option value="comp">امتحان شامل</option></select></label>
-        {mode === 'auto' && <label className="field">عدد الأسئلة<input type="number" min="1" value={total} onChange={num(setTotal)} /></label>}
+        {mode === 'auto' && <label className="field">عدد الأسئلة<input type="number" min="1" placeholder="30" value={total} onChange={num(setTotal)} /></label>}
         {['mcq', 'essay'].map(t => {
           const label = t === 'mcq' ? 'اختياري' : 'مقالي';
-          if (mode === 'page') return <label key={t} className="field">{label} لكل صفحة<input type="number" min="0" value={per[t]} onChange={e => setPer({ ...per, [t]: e.target.value })} /></label>;
-          if (mode === 'comp') return <label key={t} className="field">عدد ال{label}<input type="number" min="0" value={comp[t]} onChange={e => setComp({ ...comp, [t]: e.target.value })} /></label>;
+          if (mode === 'page') return <label key={t} className="field">{label} لكل صفحة<input type="number" min="0" placeholder={String(perOf(t))} value={per[t]} onChange={e => setPer({ ...per, [t]: e.target.value })} /></label>;
+          if (mode === 'comp') return <label key={t} className="field">عدد ال{label}<input type="number" min="0" placeholder={String(compOf(t))} value={comp[t]} onChange={e => setComp({ ...comp, [t]: e.target.value })} /></label>;
           return null;
         })}
         <label className="field">النوع<select value={type} onChange={num(setType)}><option value="all">اختياري ومقالي</option><option value="mcq">اختياري بس</option><option value="essay">مقالي بس</option></select></label>
@@ -101,7 +109,7 @@ export function PagesExam({ qs, exams, opts, setOpts, onCreate, defaultName }) {
         <div key={k} className="xb-row">
           <span className="xb-q">صفحة {a[0].page || 'بدون رقم'} <span className="muted small">{a[0].src}</span></span>
           {['mcq', 'essay'].map(t => <input key={t} type="number" min="0" aria-label={(t === 'mcq' ? 'اختياري' : 'مقالي') + ' صفحة ' + a[0].page}
-            title={t === 'mcq' ? 'اختياري' : 'مقالي'} placeholder={String(per[t])} value={over[k]?.[t] ?? ''}
+            title={t === 'mcq' ? 'اختياري' : 'مقالي'} placeholder={String(perOf(t))} value={over[k]?.[t] ?? ''}
             onChange={e => setOver({ ...over, [k]: { ...over[k], [t]: e.target.value === '' ? undefined : e.target.value } })} />)}
         </div>
       ))}

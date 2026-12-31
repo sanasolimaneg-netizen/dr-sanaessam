@@ -191,6 +191,7 @@ export function SubjectPage({ subject, startExam }) {
       attempts: 0, last: null, best: 0, comp: !!comp, origin: 'pages',
     };
     if (!commitExams([...allExams, ex])) return false;
+    setSelIds([]);
     setExTab('pages');
     setTab('exams');
     notify(`تم إنشاء «${name}»`);
